@@ -184,6 +184,9 @@ bool get focusesPrimary => switch (defaultTargetPlatform) {
   _ => false,
 };
 
+/// Fast at first and settling slowly, for things that arrive.
+const settle = Cubic(0.23, 1, 0.32, 1);
+
 /// Whether to leave out movement. iOS reports Reduce Motion on its own; other
 /// platforms report that animations are off.
 bool reducesMotion(BuildContext context) => MediaQuery.disableAnimationsOf(context) || MediaQuery.reduceMotionOf(context);

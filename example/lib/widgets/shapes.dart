@@ -125,15 +125,15 @@ class _ShapeBadgeState extends State<ShapeBadge> {
 
   @override
   Widget build(BuildContext context) {
-    final duration = motion(context, 700);
+    final duration = motion(context, 180);
     final arrived = _arrived || duration == Duration.zero;
     return AnimatedScale(
-      scale: arrived ? 1 : 0.8,
+      scale: arrived ? 1 : 0.95,
       duration: duration,
-      curve: Curves.easeOutBack,
+      curve: settle,
       child: AnimatedContainer(
         duration: duration,
-        curve: Curves.easeOutBack,
+        curve: settle,
         width: widget.size,
         height: widget.size,
         decoration: ShapeDecoration(
@@ -141,6 +141,68 @@ class _ShapeBadgeState extends State<ShapeBadge> {
           shape: MaterialShapeBorder(shape: arrived ? widget.shape : MaterialShapes.circle),
         ),
         child: Icon(widget.icon, size: widget.size * 0.4, color: widget.onColor),
+      ),
+    );
+  }
+}
+
+/// Marks the moment the device confirms the new firmware.
+class FirmwareConfirmedBadge extends StatelessWidget {
+  const FirmwareConfirmedBadge({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final reduced = reducesMotion(context);
+    final start = MaterialShapeBorder(shape: MaterialShapes.circle);
+    final end = MaterialShapeBorder(shape: MaterialShapes.sunny);
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: motion(context, 420),
+          child: Icon(Icons.check, size: size * 0.4, color: scheme.onPrimaryContainer),
+          builder: (context, value, check) {
+            final progress = reduced ? 1.0 : value;
+            final seal = settle.transform((progress / 0.6).clamp(0.0, 1.0));
+            final pulse = Curves.easeOutCubic.transform(progress);
+            return SizedBox.square(
+              dimension: size,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  if (progress < 1)
+                    Opacity(
+                      opacity: 0.5 * (1 - progress),
+                      child: Transform.scale(
+                        scale: 0.95 + 0.27 * pulse,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: scheme.primary),
+                          ),
+                          child: SizedBox.square(dimension: size),
+                        ),
+                      ),
+                    ),
+                  Transform.scale(
+                    scale: 0.95 + 0.05 * seal,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(color: scheme.primaryContainer, shape: ShapeBorder.lerp(start, end, seal)!),
+                      child: SizedBox.square(
+                        dimension: size,
+                        child: Center(child: check),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -161,38 +223,87 @@ class SharedAxisSwitcher extends StatefulWidget {
   State<SharedAxisSwitcher> createState() => _SharedAxisSwitcherState();
 }
 
-class _SharedAxisSwitcherState extends State<SharedAxisSwitcher> {
-  var _forward = true;
+class _SharedAxisSwitcherState extends State<SharedAxisSwitcher> with SingleTickerProviderStateMixin {
+  static const _exitFraction = 140 / 220;
+  late final _transition = AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: 1);
+  GlobalKey _currentKey = GlobalKey();
+  Widget? _previous;
+  double _shift = 0;
+  double _previousOpacity = 1;
+  double _previousOffset = 0;
 
   @override
   void didUpdateWidget(SharedAxisSwitcher old) {
     super.didUpdateWidget(old);
-    if (widget.position != old.position) _forward = widget.position > old.position;
+    if (Widget.canUpdate(old.child, widget.child)) return;
+
+    final entrance = settle.transform(_transition.value);
+    _previous = KeyedSubtree(key: _currentKey, child: old.child);
+    _currentKey = GlobalKey();
+    _previousOpacity = entrance;
+    _previousOffset = _shift * (1 - entrance);
+    _shift = reducesMotion(context) ? 0 : 0.04 * widget.position.compareTo(old.position);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _transition.value = 1;
+    } else {
+      _transition.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _transition.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final shift = reducesMotion(context)
-        ? 0.0
-        : _forward
-        ? 0.06
-        : -0.06;
-    return AnimatedSwitcher(
-      duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
-      transitionBuilder: (child, animation) {
-        final entering = child.key == widget.child.key;
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(begin: Offset(entering ? shift : -shift, 0), end: Offset.zero).animate(animation),
-            child: child,
-          ),
+    final reduced = reducesMotion(context);
+    final readingDirection = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    // Slot keys stay stable when an outgoing panel is added or removed.
+    return AnimatedBuilder(
+      animation: _transition,
+      builder: (context, _) {
+        final progress = MediaQuery.disableAnimationsOf(context) ? 1.0 : _transition.value;
+        final arrival = settle.transform(progress);
+        final departure = Curves.easeOutCubic.transform((progress / _exitFraction).clamp(0.0, 1.0));
+        return Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            if (_previous != null && departure < 1 && _previousOpacity > 0)
+              Positioned.fill(
+                key: const ValueKey('outgoing'),
+                child: IgnorePointer(
+                  child: ExcludeFocus(
+                    child: ExcludeSemantics(
+                      child: ClipRect(
+                        // The new step already sets the height, and the buttons
+                        // below it stay clear of the old one.
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
+                          child: FractionalTranslation(
+                            translation: Offset(reduced ? 0 : (_previousOffset - _shift * departure) * readingDirection, 0),
+                            child: Opacity(opacity: _previousOpacity * (1 - departure), child: _previous),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            FractionalTranslation(
+              key: const ValueKey('incoming'),
+              translation: Offset(reduced ? 0 : _shift * (1 - arrival) * readingDirection, 0),
+              child: Opacity(
+                opacity: arrival,
+                child: KeyedSubtree(key: _currentKey, child: widget.child),
+              ),
+            ),
+          ],
         );
       },
-      child: widget.child,
     );
   }
 }

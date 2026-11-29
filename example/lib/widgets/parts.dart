@@ -119,7 +119,7 @@ class _StepMarker extends StatelessWidget {
     final label = this.label;
     Widget connector(bool visible, bool reached) => Expanded(
       child: AnimatedContainer(
-        duration: motion(context, 300),
+        duration: motion(context, 150),
         height: 2,
         color: !visible
             ? Colors.transparent
@@ -135,8 +135,8 @@ class _StepMarker extends StatelessWidget {
           children: [
             connector(index > 0, filled),
             AnimatedContainer(
-              duration: motion(context, 450),
-              curve: Curves.easeOutBack,
+              duration: motion(context, 200),
+              curve: settle,
               width: 32,
               height: 32,
               alignment: Alignment.center,

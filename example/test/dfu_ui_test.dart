@@ -8,6 +8,36 @@ import 'package:mcumgr_dfu_example/mcuboot_image.dart';
 import 'package:mcumgr_dfu_example/screens/update_screen.dart';
 import 'package:mcumgr_dfu_example/widgets/parts.dart';
 import 'package:mcumgr_dfu_example/widgets/shapes.dart';
+import 'package:universal_ble/universal_ble.dart';
+
+/// A browser whose chooser returns the device that was lost.
+class _Chooser extends UniversalBlePlatform {
+  final connected = <String>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<BleDevice> requestDevice({ScanFilter? scanFilter, PickerPlatformConfig? platformConfig}) async =>
+      BleDevice(deviceId: 'board', name: 'MCUmgr demo');
+
+  @override
+  Future<BleConnectionState> getConnectionState(String deviceId) async => BleConnectionState.disconnected;
+
+  @override
+  Future<void> connect(
+    String deviceId, {
+    Duration? connectionTimeout,
+    bool autoConnect = false,
+    ConnectionPlatformConfig? platformConfig,
+  }) async {
+    connected.add(deviceId);
+    throw StateError('no board here');
+  }
+
+  @override
+  Future<void> disconnect(String deviceId) async {}
+}
 
 void main() {
   test('confirmation requires the running hash to match the expected upload', () {
@@ -207,6 +237,85 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.text('Cancel upload'));
     expect(controller.state.cancelling, isTrue);
+  });
+
+  test('picking the device again reconnects to it', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final chooser = _Chooser();
+    UniversalBle.setInstance(chooser);
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..deviceId = 'board'
+      ..needsRepick = true;
+
+    await controller.pickAgain();
+    expect(chooser.connected, ['board']);
+  });
+
+  testWidgets('an outgoing step keeps its own height', (tester) async {
+    Widget screen(int position, String name, Widget child) => MaterialApp(
+      home: Center(
+        child: SharedAxisSwitcher(
+          position: position,
+          child: KeyedSubtree(key: ValueKey(name), child: child),
+        ),
+      ),
+    );
+    await tester.pumpWidget(screen(0, 'short', Container(width: 200, color: Colors.black, child: const Text('Short'))));
+    final height = tester.getSize(find.byType(Container)).height;
+    await tester.pumpWidget(screen(1, 'tall', const SizedBox(width: 200, height: 400)));
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(tester.getSize(find.byType(Container)).height, height);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('outgoing steps release layout during rapid handoffs', (tester) async {
+    Widget screen(int position, String name, double height) => MaterialApp(
+      home: Center(
+        child: SharedAxisSwitcher(
+          position: position,
+          child: SizedBox(key: ValueKey(name), width: 240, height: height, child: Text(name)),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(screen(1, 'Upload', 300));
+    await tester.pumpWidget(screen(2, 'Ready to test', 120));
+    expect(tester.getSize(find.byType(SharedAxisSwitcher)).height, 120);
+    expect(find.text('Upload'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 80));
+
+    await tester.pumpWidget(screen(2, 'Reconnecting', 160));
+    expect(find.text('Upload'), findsNothing);
+    expect(tester.getSize(find.byType(SharedAxisSwitcher)).height, 160);
+    await tester.pumpAndSettle();
+    expect(find.text('Ready to test'), findsNothing);
+    expect(find.text('Reconnecting'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('confirmation pulse plays once and is skipped with Reduce Motion', (tester) async {
+    Widget screen({bool reduced = false}) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: const Center(child: FirmwareConfirmedBadge(size: 96)),
+      ),
+    );
+    final pulse = find.descendant(of: find.byType(FirmwareConfirmedBadge), matching: find.byType(Opacity));
+
+    await tester.pumpWidget(screen());
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(pulse, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(pulse, findsNothing);
+
+    await tester.pumpWidget(screen());
+    expect(pulse, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(screen(reduced: true));
+    expect(pulse, findsNothing);
+    expect(find.byIcon(Icons.check), findsOneWidget);
   });
 
   testWidgets('loader reaches each shape endpoint and wraps to its starting shape', (tester) async {

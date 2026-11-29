@@ -19,7 +19,7 @@ class ScanScreen extends StatelessWidget {
     final state = controller.state;
     final compact = WindowSize.of(MediaQuery.sizeOf(context).width) == WindowSize.compact;
     // Empty states sit lower, nearer the middle of a tall window.
-    final listing = state.problem == null && (state.devices.isNotEmpty || state.scan == ScanStatus.scanning);
+    final listing = !kIsWeb && state.problem == null && (state.devices.isNotEmpty || state.scan == ScanStatus.scanning);
     final lead = listing || isShort(context) ? 0.0 : MediaQuery.sizeOf(context).height * 0.14;
     return Scaffold(
       body: CustomScrollView(
@@ -82,6 +82,34 @@ class ScanScreen extends StatelessWidget {
       );
     }
 
+    if (kIsWeb) {
+      final connecting = state.connectingId != null;
+      final choosing = state.scan == ScanStatus.scanning;
+      if (connecting || choosing) {
+        return Showcase(
+          key: ValueKey(connecting ? 'web-connecting' : 'web-choosing'),
+          badge: const SizedBox.square(dimension: 96, child: Center(child: ShapeLoader(size: 32))),
+          title: connecting ? 'Connecting to your device' : 'Choose a device in your browser',
+        );
+      }
+      return Showcase(
+        key: const ValueKey('web-idle'),
+        badge: ShapeBadge(
+          shape: MaterialShapes.cookie9Sided,
+          icon: Icons.bluetooth_searching,
+          color: scheme.primaryContainer,
+          onColor: scheme.onPrimaryContainer,
+          size: 96,
+        ),
+        title: 'Find your device',
+        message: 'Power on your board, then choose it in your browser.',
+        children: [
+          const SizedBox(height: Space.xxl),
+          _scanButton(context, 'Choose a device'),
+        ],
+      );
+    }
+
     if (state.devices.isEmpty && state.scan != ScanStatus.scanning) {
       final firstRun = state.scan == ScanStatus.idle;
       return Showcase(
@@ -97,14 +125,7 @@ class ScanScreen extends StatelessWidget {
         message: firstRun ? 'Power on your board, then scan.' : 'Check that your device is on and nearby.',
         children: [
           const SizedBox(height: Space.xxl),
-          _scanButton(context, firstRun ? (kIsWeb ? 'Choose a device' : 'Scan for devices') : 'Scan again'),
-          if (firstRun && kIsWeb) ...[
-            const SizedBox(height: Space.m),
-            Text(
-              'Chrome lists nearby devices in its own chooser.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
+          _scanButton(context, firstRun ? 'Scan for devices' : 'Scan again'),
         ],
       );
     }

@@ -205,12 +205,13 @@ class DfuController extends ChangeNotifier {
 
   Future<void> scan() async {
     if (state.scan == ScanStatus.scanning || state.inUpdate || state.busy) return;
+    if (kIsWeb) return _chooseWebDevice();
     final problem = await _checkBluetooth();
     _update((s) {
       s.problem = problem;
       s.devices.clear();
     });
-    _availability ??= kIsWeb ? null : UniversalBle.availabilityStream.listen(_availabilityChanged);
+    _availability ??= UniversalBle.availabilityStream.listen(_availabilityChanged);
     if (problem != null) return;
     await _scanResults?.cancel();
     _scanResults = UniversalBle.scanStream.listen((device) {
@@ -218,10 +219,10 @@ class DfuController extends ChangeNotifier {
       // Advertisements and scan responses can each carry part of this.
       if (device.name?.isEmpty ?? true) device.name = known?.name;
       if (known != null && device.services.isEmpty) device.services = known.services;
-      if (!kIsWeb && device.name == null && !isSmpDevice(device)) return;
+      if (device.name == null && !isSmpDevice(device)) return;
       // The scan rows only display name, signal and SMP capability. Signal
       // changes constantly, so it reaches the screen at most twice a second.
-      if (!kIsWeb && known != null && known.name == device.name && isSmpDevice(known) == isSmpDevice(device)) {
+      if (known != null && known.name == device.name && isSmpDevice(known) == isSmpDevice(device)) {
         state.devices[device.deviceId] = device;
         if (known.rssi == device.rssi || (_scanUpdate?.isActive ?? false)) return;
         _scanUpdate = Timer(const Duration(milliseconds: 500), () => _update((_) {}));
@@ -231,22 +232,42 @@ class DfuController extends ChangeNotifier {
     });
     _update((s) => s.scan = ScanStatus.scanning);
     try {
-      // On the web this opens the browser's chooser and returns once the user
-      // picks a device, so connect to it right away.
-      await UniversalBle.startScan(scanFilter: kIsWeb ? ScanFilter(withServices: [UniversalBleSmpTransport.service]) : null);
+      await UniversalBle.startScan();
     } catch (error) {
       await stopScan();
-      if (!kIsWeb) _notices.add(DfuNotice('Scanning failed: $error', retry: scan));
+      _notices.add(DfuNotice('Scanning failed: $error', retry: scan));
       return;
     }
-    if (kIsWeb) {
-      await stopScan();
-      final picked = state.devices.values.firstOrNull;
-      if (picked != null) await connect(picked);
-    } else {
-      _scanTimer = Timer(const Duration(seconds: 15), stopScan);
-    }
+    _scanTimer = Timer(const Duration(seconds: 15), stopScan);
   }
+
+  Future<void> _chooseWebDevice() async {
+    _update((s) {
+      s.problem = null;
+      s.scan = ScanStatus.scanning;
+    });
+    final BleDevice picked;
+    try {
+      picked = await _requestDevice();
+    } catch (error) {
+      final problem = await _checkBluetooth();
+      _update((s) {
+        s.problem = problem;
+        s.scan = ScanStatus.idle;
+      });
+      if (problem == null && !_closedChooser(error)) _notices.add(DfuNotice('Choosing a device failed: $error', retry: scan));
+      return;
+    }
+    _update((s) => s.scan = ScanStatus.idle);
+    await connect(picked);
+  }
+
+  /// Web only: opens the browser's chooser. It needs a click, so call it first.
+  Future<BleDevice> _requestDevice() =>
+      UniversalBle.requestDevice(scanFilter: ScanFilter(withServices: [UniversalBleSmpTransport.service]));
+
+  /// Whether the user closed the chooser, as opposed to the browser failing.
+  static bool _closedChooser(Object error) => '$error'.contains('UserCancelledDialogError') || '$error'.contains('DeviceNotFoundError');
 
   /// Shows Bluetooth going off, and picks the scan up again when it is back.
   /// Only watched once the user scans, because iOS and macOS ask for permission
@@ -299,7 +320,7 @@ class DfuController extends ChangeNotifier {
 
   Future<void> connect(BleDevice device) async {
     if (state.busy) return;
-    await stopScan();
+    if (!kIsWeb) await stopScan();
     _update((s) {
       s.connectingId = device.deviceId;
       s.activity = Activity.connecting;
@@ -391,17 +412,14 @@ class DfuController extends ChangeNotifier {
 
   /// Web only: the browser lost track of the device, so the user picks it again.
   Future<void> pickAgain() async {
-    _update((s) {
-      s.issue = null;
-      s.devices.clear();
-    });
+    final BleDevice picked;
     try {
-      await UniversalBle.startScan(scanFilter: ScanFilter(withServices: [UniversalBleSmpTransport.service]));
-    } catch (_) {
+      picked = await _requestDevice();
+    } catch (error) {
+      if (!_closedChooser(error)) _notices.add(DfuNotice('Choosing a device failed: $error', retry: pickAgain));
       return;
     }
-    final picked = state.devices.values.firstOrNull;
-    if (picked == null) return;
+    _update((s) => s.issue = null);
     if (picked.deviceId == state.deviceId) return reconnect();
     // Another device: what happened on the first one doesn't apply to it.
     await disconnect();

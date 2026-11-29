@@ -81,7 +81,13 @@ class UpdateScreen extends StatelessWidget {
               ..._notices(context),
               SharedAxisSwitcher(
                 position: state.step.index,
-                child: KeyedSubtree(key: ValueKey((state.step, state.activity == Activity.restarting)), child: view.body),
+                child: KeyedSubtree(
+                  key: ValueKey((
+                    state.step,
+                    state.activity == Activity.restarting || state.activity == Activity.uploading ? state.activity : null,
+                  )),
+                  child: view.body,
+                ),
               ),
               if (!pinned) ...[SizedBox(height: short ? Space.l : Space.xxl), actions],
             ],
@@ -164,8 +170,9 @@ class UpdateScreen extends StatelessWidget {
   /// Over a group, as wide as the group, with the actions in the open.
   PreferredSizeWidget _appBar(BuildContext context, {required bool grouped, required double width}) {
     final reset = !state.busy && state.linkUp ? controller.resetDevice : null;
+    final toolbarHeight = isShort(context) ? 48.0 : Theme.of(context).appBarTheme.toolbarHeight ?? kToolbarHeight;
     final bar = AppBar(
-      toolbarHeight: isShort(context) ? 48 : null,
+      toolbarHeight: toolbarHeight,
       centerTitle: grouped ? false : null,
       scrolledUnderElevation: grouped ? 0 : null,
       leading: IconButton(tooltip: 'Disconnect and go back', icon: const BackButtonIcon(), onPressed: onLeave),
@@ -178,21 +185,30 @@ class UpdateScreen extends StatelessWidget {
               const SizedBox(width: Space.l),
             ]
           : [
-              PopupMenuButton<VoidCallback>(
-                tooltip: 'More',
-                onSelected: (action) => action(),
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: controller.resetDevice,
-                    enabled: reset != null,
-                    child: const ListTile(leading: Icon(Icons.restart_alt), title: Text('Reset device')),
+              SizedBox.square(
+                dimension: toolbarHeight,
+                child: Center(
+                  child: PopupMenuButton<VoidCallback>(
+                    tooltip: 'More',
+                    icon: Icon(Icons.adaptive.more),
+                    iconSize: 24,
+                    onSelected: (action) => action(),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: controller.resetDevice,
+                        enabled: reset != null,
+                        child: const ListTile(leading: Icon(Icons.restart_alt), title: Text('Reset device')),
+                      ),
+                      PopupMenuItem(
+                        value: onLeave,
+                        child: const ListTile(leading: Icon(Icons.bluetooth_disabled), title: Text('Disconnect')),
+                      ),
+                    ],
                   ),
-                  PopupMenuItem(
-                    value: onLeave,
-                    child: const ListTile(leading: Icon(Icons.bluetooth_disabled), title: Text('Disconnect')),
-                  ),
-                ],
+                ),
               ),
+              // The horizontal glyph is 12 logical pixels wider than it is tall.
+              if (Icons.adaptive.more == Icons.more_horiz) const SizedBox(width: 6),
             ],
     );
     if (!grouped) return bar;
@@ -494,16 +510,9 @@ class UpdateScreen extends StatelessWidget {
   }
 
   _StepView _done(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return _StepView(
       Showcase(
-        badge: ShapeBadge(
-          shape: MaterialShapes.sunny,
-          icon: Icons.check,
-          color: scheme.primaryContainer,
-          onColor: scheme.onPrimaryContainer,
-          size: WindowSize.of(MediaQuery.sizeOf(context).width) == WindowSize.compact ? 96 : 128,
-        ),
+        badge: FirmwareConfirmedBadge(size: WindowSize.of(MediaQuery.sizeOf(context).width) == WindowSize.compact ? 96 : 128),
         title: 'Firmware ${state.confirmedVersion} confirmed',
         message: 'The device keeps it after every reset.',
       ),

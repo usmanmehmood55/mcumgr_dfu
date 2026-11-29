@@ -1,3 +1,12 @@
+## 0.1.0-dev.7
+
+- Example: shorter transitions that can be interrupted and follow the reading
+  direction, and a pulse when the firmware is confirmed.
+- Example: in Chrome, show when the browser's chooser is open, and report its
+  failures. The menu icon follows the platform.
+
+The library itself is unchanged from 0.1.0-dev.6.
+
 ## 0.1.0-dev.6
 
 - Example: lay out wide windows as one group, keep the slots panel current during
