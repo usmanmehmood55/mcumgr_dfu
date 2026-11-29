@@ -12,7 +12,8 @@ flutter run -d chrome
 
 ## The flow
 
-1. Connect: scan and tap a device. In Chrome, pick it in the browser's chooser.
+1. Connect: scan and tap a device. In Chrome, pick it in the browser's
+   chooser, which lists only devices that advertise the SMP service.
 2. Upload: choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2, for the
    nRF52840 DK) or browse for a signed MCUboot `.bin`, then send it to slot 1. On
    a Mac or in Chrome you can also drop the file on the window. If slot 1 already
