@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dfu_controller.dart';
 import '../theme.dart';
+import '../widgets/firmware_drop.dart';
 import '../widgets/parts.dart';
 import '../widgets/shapes.dart';
 
@@ -57,14 +58,18 @@ class UpdateScreen extends StatelessWidget {
     final pinned = (phone || low && !sidePane) && !short && !hasLargeText(context);
     final gutter = size == WindowSize.compact ? Space.l : Space.xl;
     final view = _view(context);
-    final panel = DevicePanel(state: state, onRefresh: state.busy || !state.linkUp ? null : controller.refresh);
+    // Panel and steps as one group, so wide windows don't pull them apart.
+    final group = sidePane && !short;
+    const groupWidth = 16.0 + 360 + 24 + 640 + 24;
+    final lead = group ? ((MediaQuery.sizeOf(context).height - 900) * 0.2).clamp(0.0, 120.0) : 0.0;
+    final panel = DevicePanel(state: state, wide: true, onRefresh: state.busy || !state.linkUp ? null : controller.refresh);
     final track = StepTrack(step: state.step, failed: state.rolledBack);
     final actions = _ActionBar(key: const ValueKey('actions'), view: view, stacked: size == WindowSize.compact, short: short);
 
     final stepPane = SingleChildScrollView(
       // Pinned actions keep snackbars clear of the content; inline ones need
       // room to scroll past them.
-      padding: EdgeInsets.fromLTRB(gutter, short ? 0 : Space.l, gutter, pinned ? Space.l : Space.xxl),
+      padding: EdgeInsets.fromLTRB(gutter, short ? 0 : Space.l + lead, gutter, pinned ? Space.l : Space.xxl),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -86,28 +91,7 @@ class UpdateScreen extends StatelessWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: short ? 48 : null,
-        leading: IconButton(tooltip: 'Disconnect and go back', icon: const BackButtonIcon(), onPressed: onLeave),
-        title: Text(state.deviceName ?? 'Firmware update'),
-        actions: [
-          PopupMenuButton<VoidCallback>(
-            tooltip: 'More',
-            onSelected: (action) => action(),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: controller.resetDevice,
-                enabled: !state.busy && state.linkUp,
-                child: const ListTile(leading: Icon(Icons.restart_alt), title: Text('Reset device')),
-              ),
-              PopupMenuItem(
-                value: onLeave,
-                child: const ListTile(leading: Icon(Icons.bluetooth_disabled), title: Text('Disconnect')),
-              ),
-            ],
-          ),
-        ],
-      ),
+      appBar: _appBar(context, grouped: group, width: groupWidth),
       bottomNavigationBar: pinned && view.primary == null && view.secondary == null || !pinned
           ? null
           : SafeArea(
@@ -127,38 +111,98 @@ class UpdateScreen extends StatelessWidget {
       body: SafeArea(
         top: false,
         bottom: !pinned || (view.primary == null && view.secondary == null),
-        child: !sidePane
-            ? stepPane
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (short)
-                    SizedBox(
-                      width: 304,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(Space.l, 0, 0, Space.l),
-                        child: Column(
-                          children: [
-                            track,
-                            const SizedBox(height: Space.l),
-                            _compactPanel(context),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    Container(
-                      width: 360,
-                      margin: const EdgeInsets.fromLTRB(Space.l, 0, 0, Space.l),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      child: SingleChildScrollView(padding: const EdgeInsets.all(Space.xl), child: panel),
+        child: FirmwareDrop(
+          enabled: state.canChoose,
+          onDrop: controller.setFirmware,
+          child: !sidePane
+              ? stepPane
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: group ? groupWidth : double.infinity),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (short)
+                          SizedBox(
+                            width: 304,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(Space.l, 0, 0, Space.l),
+                              child: Column(
+                                children: [
+                                  track,
+                                  const SizedBox(height: Space.l),
+                                  _compactPanel(context),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          SizedBox(
+                            width: 360 + Space.l,
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.fromLTRB(Space.l, lead, 0, Space.l),
+                              child: Container(
+                                padding: const EdgeInsets.all(Space.xl),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(28),
+                                ),
+                                child: panel,
+                              ),
+                            ),
+                          ),
+                        Expanded(child: stepPane),
+                      ],
                     ),
-                  Expanded(child: stepPane),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// Over a group, as wide as the group, with the actions in the open.
+  PreferredSizeWidget _appBar(BuildContext context, {required bool grouped, required double width}) {
+    final reset = !state.busy && state.linkUp ? controller.resetDevice : null;
+    final bar = AppBar(
+      toolbarHeight: isShort(context) ? 48 : null,
+      centerTitle: grouped ? false : null,
+      scrolledUnderElevation: grouped ? 0 : null,
+      leading: IconButton(tooltip: 'Disconnect and go back', icon: const BackButtonIcon(), onPressed: onLeave),
+      title: Text(state.deviceName ?? 'Firmware update'),
+      actions: grouped
+          ? [
+              TextButton.icon(onPressed: reset, icon: const Icon(Icons.restart_alt), label: const Text('Reset device')),
+              const SizedBox(width: Space.s),
+              TextButton.icon(onPressed: onLeave, icon: const Icon(Icons.bluetooth_disabled), label: const Text('Disconnect')),
+              const SizedBox(width: Space.l),
+            ]
+          : [
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'More',
+                onSelected: (action) => action(),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: controller.resetDevice,
+                    enabled: reset != null,
+                    child: const ListTile(leading: Icon(Icons.restart_alt), title: Text('Reset device')),
+                  ),
+                  PopupMenuItem(
+                    value: onLeave,
+                    child: const ListTile(leading: Icon(Icons.bluetooth_disabled), title: Text('Disconnect')),
+                  ),
                 ],
               ),
+            ],
+    );
+    if (!grouped) return bar;
+    return PreferredSize(
+      preferredSize: bar.preferredSize,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: bar,
+        ),
       ),
     );
   }
@@ -293,6 +337,7 @@ class UpdateScreen extends StatelessWidget {
 
   _StepView _upload(BuildContext context) {
     final uploading = state.activity == Activity.uploading;
+    final canUpload = _ready && state.firmware != null && !state.firmwareIsRunning;
     return _StepView(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -306,13 +351,22 @@ class UpdateScreen extends StatelessWidget {
               NoticeCard(icon: Icons.error_outline, title: 'Can’t upload ${state.firmwareName}', message: problem),
               const SizedBox(height: Space.m),
             ],
-            _FileCard(state: state, onPick: state.busy ? null : () => _pickFirmware(context, controller)),
+            _FileCard(state: state, onPick: state.busy ? null : (anchor) => _pickFirmware(anchor, controller)),
             if (state.firmwareIsRunning) ...[
               const SizedBox(height: Space.m),
               const NoticeCard(
                 icon: Icons.info_outline,
                 title: 'The device already runs this image',
                 message: 'Its hash matches slot 0. Choose a build with a different version or content.',
+                error: false,
+              ),
+            ],
+            if (state.firmwareIsUploaded) ...[
+              const SizedBox(height: Space.m),
+              const NoticeCard(
+                icon: Icons.info_outline,
+                title: 'This image is already in slot 1',
+                message: 'Its hash matches, so you can test boot it without uploading it again.',
                 error: false,
               ),
             ],
@@ -323,12 +377,16 @@ class UpdateScreen extends StatelessWidget {
       ),
       primary: uploading
           ? null
-          : _Action('Upload', _ready && state.firmware != null && !state.firmwareIsRunning ? controller.upload : null, icon: Icons.upload),
-      secondary: !uploading
-          ? null
-          : state.cancelling
-          ? const _Action('Cancelling…', null)
-          : _Action('Cancel upload', controller.cancelUpload),
+          : state.firmwareIsUploaded
+          ? _Action('Continue to test boot', _ready ? controller.skipUpload : null, icon: Icons.arrow_forward)
+          : _Action('Upload', canUpload ? controller.upload : null, icon: Icons.upload),
+      secondary: uploading
+          ? state.cancelling
+                ? const _Action('Cancelling…', null)
+                : _Action('Cancel upload', controller.cancelUpload)
+          : state.firmwareIsUploaded
+          ? _Action('Upload again', canUpload ? controller.upload : null)
+          : null,
     );
   }
 
@@ -411,10 +469,12 @@ class UpdateScreen extends StatelessWidget {
           if (state.uploadedHash == null || !state.canConfirm && state.linkUp)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: state.busy ? null : () => _pickFirmware(context, controller),
-                icon: const Icon(Icons.file_open_outlined),
-                label: Text(state.confirmationHash == null ? 'Choose firmware to verify' : 'Change verification image'),
+              child: Builder(
+                builder: (anchor) => TextButton.icon(
+                  onPressed: state.busy ? null : () => _pickFirmware(anchor, controller),
+                  icon: const Icon(Icons.file_open_outlined),
+                  label: Text(state.confirmationHash == null ? 'Choose firmware to verify' : 'Change verification image'),
+                ),
               ),
             ),
         ],
@@ -611,44 +671,81 @@ class _Version extends StatelessWidget {
   }
 }
 
-Future<void> _pickFirmware(BuildContext context, DfuController controller) async {
-  final choice = await showDialog<String>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: const Text('Choose firmware'),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: Space.s),
-          child: Text(
-            'Demos for the nRF52840 DK only',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
+Future<String?> _chooserDialog(BuildContext context, DfuController controller) => showDialog<String>(
+  context: context,
+  builder: (context) => SimpleDialog(
+    title: const Text('Choose firmware'),
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: Space.s),
+        child: Text(
+          'Demos for the nRF52840 DK only',
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
-        for (final version in DfuController.demoFirmwareVersions)
-          ListTile(
-            minTileHeight: 48,
-            contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
-            onTap: () => Navigator.pop(context, version),
-            title: Text('MCUmgr demo $version'),
-            subtitle: version == controller.state.active?.version ? const Text('Running version') : null,
-          ),
-        const Divider(),
+      ),
+      for (final version in DfuController.demoFirmwareVersions)
         ListTile(
           minTileHeight: 48,
           contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
-          onTap: () => Navigator.pop(context, 'browse'),
-          title: const Text('Browse for a signed .bin file…'),
+          onTap: () => Navigator.pop(context, version),
+          title: Text('MCUmgr demo $version'),
+          subtitle: version == controller.state.active?.version ? const Text('Running version') : null,
         ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, 0),
-            child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      const Divider(),
+      ListTile(
+        minTileHeight: 48,
+        contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+        onTap: () => Navigator.pop(context, 'browse'),
+        title: const Text('Browse for a signed .bin file…'),
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, 0),
+          child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        ),
+      ),
+    ],
+  ),
+);
+
+/// The same choices as a menu, under what opened it.
+Future<String?> _chooserMenu(BuildContext anchor, DfuController controller) {
+  final box = anchor.findRenderObject()! as RenderBox;
+  final overlay = Navigator.of(anchor).overlay!.context.findRenderObject()! as RenderBox;
+  final at = box.localToGlobal(Offset(0, box.size.height + Space.xs), ancestor: overlay);
+  final theme = Theme.of(anchor);
+  const width = 360.0;
+  return showMenu<String>(
+    context: anchor,
+    position: RelativeRect.fromLTRB(at.dx, at.dy, overlay.size.width - at.dx - width, 0),
+    constraints: const BoxConstraints.tightFor(width: width),
+    items: [
+      PopupMenuItem(
+        enabled: false,
+        child: Text(
+          'Demos for the nRF52840 DK only',
+          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ),
+      for (final version in DfuController.demoFirmwareVersions)
+        PopupMenuItem(
+          value: version,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('MCUmgr demo $version'),
+            subtitle: version == controller.state.active?.version ? const Text('Running version') : null,
           ),
         ),
-      ],
-    ),
+      const PopupMenuDivider(),
+      const PopupMenuItem(value: 'browse', child: Text('Browse for a signed .bin file…')),
+    ],
   );
+}
+
+Future<void> _pickFirmware(BuildContext context, DfuController controller) async {
+  final compact = WindowSize.of(MediaQuery.sizeOf(context).width) == WindowSize.compact;
+  final choice = await (compact || hasLargeText(context) ? _chooserDialog : _chooserMenu)(context, controller);
   if (choice == null || !context.mounted || controller.state.busy) return;
   if (choice == 'browse') {
     await controller.pickFirmware();
@@ -662,7 +759,9 @@ class _FileCard extends StatelessWidget {
   const _FileCard({required this.state, required this.onPick});
 
   final DfuState state;
-  final VoidCallback? onPick;
+
+  /// Gets the card's context, to open the choices beside it.
+  final void Function(BuildContext anchor)? onPick;
 
   @override
   Widget build(BuildContext context) {
@@ -679,10 +778,10 @@ class _FileCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           minTileHeight: 72,
-          onTap: onPick,
+          onTap: onPick == null ? null : () => onPick!(context),
           leading: Icon(Icons.file_open_outlined, color: scheme.primary),
           title: const Text('Choose a signed image'),
-          subtitle: const Text('nRF52840 DK demo or your own .bin'),
+          subtitle: Text(canDropFiles ? 'nRF52840 DK demo, or drop your own .bin' : 'nRF52840 DK demo or your own .bin'),
           trailing: const Icon(Icons.chevron_right),
         ),
       );
@@ -712,7 +811,7 @@ class _FileCard extends StatelessWidget {
             ),
             TextButton(
               style: TextButton.styleFrom(foregroundColor: scheme.onPrimaryContainer),
-              onPressed: onPick,
+              onPressed: onPick == null ? null : () => onPick!(context),
               child: const Text('Change'),
             ),
           ],

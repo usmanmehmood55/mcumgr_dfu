@@ -21,7 +21,6 @@ class MacMenu extends StatelessWidget {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return child;
     final state = controller.state;
     final ready = state.inUpdate && state.linkUp && !state.busy;
-    final canChoose = state.inUpdate && state.step == DfuStep.upload && !state.busy;
     return PlatformMenuBar(
       menus: [
         _menu('MCUmgr DFU', [
@@ -34,7 +33,7 @@ class MacMenu extends StatelessWidget {
           [_system(PlatformProvidedMenuItemType.quit)],
         ]),
         _menu('File', [
-          [_item('Choose Image…', canChoose ? controller.pickFirmware : null, key: LogicalKeyboardKey.keyO)],
+          [_item('Choose Image…', state.canChoose ? controller.pickFirmware : null, key: LogicalKeyboardKey.keyO)],
           [
             _item('Close', () {
               unawaited(ServicesBinding.instance.exitApplication(AppExitType.cancelable));

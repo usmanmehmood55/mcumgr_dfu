@@ -14,7 +14,9 @@ flutter run -d chrome
 
 1. Connect: scan and tap a device. In Chrome, pick it in the browser's chooser.
 2. Upload: choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2, for the
-   nRF52840 DK) or browse for a signed MCUboot `.bin`, then send it to slot 1.
+   nRF52840 DK) or browse for a signed MCUboot `.bin`, then send it to slot 1. On
+   a Mac or in Chrome you can also drop the file on the window. If slot 1 already
+   holds that image, you can skip the upload.
 3. Test boot: the app marks the new image for a test boot, resets the device and
    reconnects.
 4. Confirm: if the device is running the image you uploaded, confirm it to keep
@@ -51,9 +53,13 @@ copy the three versioned `mcumgr-demo-*.signed.bin` outputs into
   connecting, each SMP step, and reconnecting after a reset. It works out the
   current step from the device's slots.
 - [lib/mac_menu.dart](lib/mac_menu.dart) is the macOS menu bar and its shortcuts.
+- [lib/leave_guard.dart](lib/leave_guard.dart) asks before a browser tab closes
+  during an upload or a restart.
 - [lib/screens/](lib/screens) and [lib/widgets/](lib/widgets) are the UI.
 - [icon/](icon) has the app icon's source. Its cloud is from
   [Phosphor Icons](https://phosphoricons.com) (MIT).
+- [assets/fonts/](assets/fonts) has Roboto and Roboto Mono (Apache 2.0), cut down
+  to Latin characters, for the web.
 
 ## What a real app adds
 

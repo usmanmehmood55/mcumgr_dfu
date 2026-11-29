@@ -1,3 +1,10 @@
+## Unreleased
+
+- Example: lay out wide windows as one group, keep the slots panel current during
+  uploads and restarts, and ask before closing a browser tab that is working.
+  Accept dropped `.bin` files on macOS and in Chrome, and offer to skip the upload
+  when slot 1 already holds the chosen image.
+
 ## 0.1.0-dev.5
 
 - Add a Flutter example app for Android, iOS, macOS and Chrome, with a

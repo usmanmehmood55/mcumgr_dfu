@@ -15,6 +15,7 @@ dependencies:
     path: ..
   wakelock_plus: ^1.8.2
   app_settings: ^9.0.1
+  desktop_drop: ^0.8.0
 
 dev_dependencies:
   flutter_test:
@@ -25,3 +26,15 @@ flutter:
   uses-material-design: true
   assets:
     - assets/firmware/
+  fonts:
+    # Only the web uses these, where the system's fonts are out of reach.
+    - family: Roboto Web
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
+    - family: Roboto Mono
+      fonts:
+        - asset: assets/fonts/RobotoMono-Regular.ttf

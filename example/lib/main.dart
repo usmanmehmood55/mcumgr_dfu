@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'dfu_controller.dart';
+import 'leave_guard.dart';
 import 'mac_menu.dart';
 import 'screens/scan_screen.dart';
 import 'screens/update_screen.dart';
@@ -60,7 +63,9 @@ class _DfuHomeState extends State<DfuHome> {
       if (!mounted) return;
       showMessage(context, notice.message, retry: notice.retry);
     });
-    _lifecycle = AppLifecycleListener(onExitRequested: () async => await _mayStop() ? AppExitResponse.exit : AppExitResponse.cancel);
+    _lifecycle = AppLifecycleListener(
+      onExitRequested: () async => await _mayStop() ? AppExitResponse.exit : AppExitResponse.cancel,
+    );
     controller.addListener(_keepAwake);
   }
 
@@ -68,16 +73,19 @@ class _DfuHomeState extends State<DfuHome> {
   void dispose() {
     controller.removeListener(_keepAwake);
     _lifecycle.dispose();
+    guardLeaving(false);
     unawaited(_notices.cancel());
     controller.dispose();
     super.dispose();
   }
 
-  /// A phone that locks suspends the app, and the upload with it.
+  /// A phone that locks suspends the app, and the upload with it. Closing the
+  /// browser tab ends it.
   void _keepAwake() {
     final working = controller.state.working;
     if (working == _awake) return;
     _awake = working;
+    guardLeaving(working);
     unawaited(WakelockPlus.toggle(enable: working).catchError((Object _) {}));
   }
 
@@ -120,32 +128,43 @@ class _DfuHomeState extends State<DfuHome> {
         return MacMenu(
           controller: controller,
           onLeave: _leave,
-          child: NavigatorPopHandler(
-            enabled: state.inUpdate,
-            onPopWithResult: (_) => unawaited(_navigator.currentState!.maybePop()),
-            child: Navigator(
-              key: _navigator,
-              pages: [
-                MaterialPage(
-                  key: const ValueKey('scan'),
-                  child: ScanScreen(controller: controller),
-                ),
-                if (state.inUpdate)
+          child: CallbackShortcuts(
+            // The Mac app has these in its menu bar.
+            bindings: {
+              if (kIsWeb && state.canChoose)
+                SingleActivator(
+                  LogicalKeyboardKey.keyO,
+                  meta: defaultTargetPlatform == TargetPlatform.macOS,
+                  control: defaultTargetPlatform != TargetPlatform.macOS,
+                ): controller.pickFirmware,
+            },
+            child: NavigatorPopHandler(
+              enabled: state.inUpdate,
+              onPopWithResult: (_) => unawaited(_navigator.currentState!.maybePop()),
+              child: Navigator(
+                key: _navigator,
+                pages: [
                   MaterialPage(
-                    key: _updateKey,
-                    child: PopScope(
-                      canPop: !state.working,
-                      onPopInvokedWithResult: (didPop, _) {
-                        if (!didPop) unawaited(_leave());
-                      },
-                      child: UpdateScreen(controller: controller, onLeave: _leave),
-                    ),
+                    key: const ValueKey('scan'),
+                    child: ScanScreen(controller: controller),
                   ),
-              ],
-              // The swipe or system Back popped the update.
-              onDidRemovePage: (page) {
-                if (page.key == _updateKey && controller.state.inUpdate) unawaited(controller.disconnect());
-              },
+                  if (state.inUpdate)
+                    MaterialPage(
+                      key: _updateKey,
+                      child: PopScope(
+                        canPop: !state.working,
+                        onPopInvokedWithResult: (didPop, _) {
+                          if (!didPop) unawaited(_leave());
+                        },
+                        child: UpdateScreen(controller: controller, onLeave: _leave),
+                      ),
+                    ),
+                ],
+                // The swipe or system Back popped the update.
+                onDidRemovePage: (page) {
+                  if (page.key == _updateKey && controller.state.inUpdate) unawaited(controller.disconnect());
+                },
+              ),
             ),
           ),
         );

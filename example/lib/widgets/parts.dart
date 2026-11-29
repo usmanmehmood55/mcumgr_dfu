@@ -180,10 +180,13 @@ class _StepMarker extends StatelessWidget {
 
 /// The connected device and its image slots, as the device reports them.
 class DevicePanel extends StatelessWidget {
-  const DevicePanel({super.key, required this.state, required this.onRefresh});
+  const DevicePanel({super.key, required this.state, required this.onRefresh, this.wide = false});
 
   final DfuState state;
   final VoidCallback? onRefresh;
+
+  /// Whether there is room for whole hashes.
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -192,22 +195,31 @@ class DevicePanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(state.deviceId ?? '', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+        if (state.deviceName case final name?) Text(name, style: theme.textTheme.titleMedium),
+        Text(state.deviceId ?? '', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
         const SizedBox(height: Space.m),
         Wrap(
           spacing: Space.s,
           runSpacing: Space.s,
           children: [
-            state.linkUp
-                ? Tag('Connected', icon: Icons.bluetooth_connected, color: scheme.secondaryContainer, onColor: scheme.onSecondaryContainer)
-                : Tag('Disconnected', icon: Icons.bluetooth_disabled, color: scheme.errorContainer, onColor: scheme.onErrorContainer),
+            switch (state.linkUp) {
+              true => Tag(
+                'Connected',
+                icon: Icons.bluetooth_connected,
+                color: scheme.secondaryContainer,
+                onColor: scheme.onSecondaryContainer,
+              ),
+              // Expected after a reset, so not an error.
+              false when state.activity == Activity.restarting => const Tag('Reconnecting…', icon: Icons.bluetooth_searching),
+              false => Tag('Disconnected', icon: Icons.bluetooth_disabled, color: scheme.errorContainer, onColor: scheme.onErrorContainer),
+            },
             if (state.writeSize > 0) Tag('${state.writeSize}-byte writes'),
           ],
         ),
         const SizedBox(height: Space.xl),
         Row(
           children: [
-            Expanded(child: Text('Image slots', style: theme.textTheme.titleMedium)),
+            Expanded(child: Text(state.linkUp ? 'Image slots' : 'Image slots, last seen', style: theme.textTheme.titleMedium)),
             IconButton(tooltip: 'Read the slots again', icon: const Icon(Icons.refresh), onPressed: onRefresh),
           ],
         ),
@@ -215,7 +227,14 @@ class DevicePanel extends StatelessWidget {
         for (final slot in [0, 1]) ...[
           SizedBox(
             width: double.infinity,
-            child: SlotCard(image: state.images.where((image) => image.slot == slot).firstOrNull, slot: slot),
+            child: SlotCard(
+              image: state.images.where((image) => image.slot == slot).firstOrNull,
+              slot: slot,
+              wide: wide,
+              receiving: slot == 1 && state.linkUp && state.activity == Activity.uploading
+                  ? state.firmwareImage?.version ?? 'firmware'
+                  : null,
+            ),
           ),
           if (slot == 0) const SizedBox(height: Space.s),
         ],
@@ -225,16 +244,21 @@ class DevicePanel extends StatelessWidget {
 }
 
 class SlotCard extends StatelessWidget {
-  const SlotCard({super.key, required this.image, required this.slot});
+  const SlotCard({super.key, required this.image, required this.slot, this.wide = false, this.receiving});
 
   final SlotImage? image;
   final int slot;
+  final bool wide;
+
+  /// The version being uploaded into this slot, which replaces what it held.
+  final String? receiving;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final image = this.image;
+    final receiving = this.receiving;
+    final image = receiving == null ? this.image : null;
     final hash = image?.hash;
     return Card.filled(
       color: scheme.surfaceContainerHigh,
@@ -245,7 +269,7 @@ class SlotCard extends StatelessWidget {
           children: [
             Text('Slot $slot', style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
             const SizedBox(height: Space.xs),
-            Text(image == null ? 'Empty' : image.version, style: theme.textTheme.titleMedium),
+            Text(receiving != null ? 'Receiving $receiving…' : image?.version ?? 'Empty', style: theme.textTheme.titleMedium),
             if (image != null) ...[
               const SizedBox(height: Space.s),
               Wrap(
@@ -264,7 +288,10 @@ class SlotCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(abbreviatedHash(hash), style: monospace.copyWith(fontSize: 12, color: scheme.onSurfaceVariant)),
+                    child: Text(
+                      wide ? _hexLines(hash) : abbreviatedHash(hash),
+                      style: monospace.copyWith(fontSize: wide ? 11 : 12, color: scheme.onSurfaceVariant),
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Copy hash',
@@ -284,6 +311,12 @@ class SlotCard extends StatelessWidget {
 }
 
 String _hex(List<int> bytes) => bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+/// The whole hash, 32 digits to a line.
+String _hexLines(List<int> bytes) {
+  final hex = _hex(bytes);
+  return [for (var i = 0; i < hex.length; i += 32) hex.substring(i, i + 32 > hex.length ? hex.length : i + 32)].join('\n');
+}
 
 String abbreviatedHash(List<int> bytes) {
   final hex = _hex(bytes);

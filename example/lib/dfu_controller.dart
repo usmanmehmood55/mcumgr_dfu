@@ -107,6 +107,12 @@ class DfuState {
     return linkUp && active?.confirmed == false && running != null && listEquals(running, confirmationHash);
   }
 
+  /// Whether a file can be chosen for the next upload.
+  bool get canChoose => inUpdate && step == DfuStep.upload && !busy;
+
+  /// Whether the chosen image is in the other slot already.
+  bool get firmwareIsUploaded => firmwareImage != null && listEquals(firmwareImage!.hash, candidate?.hash);
+
   bool get firmwareIsRunning => firmwareImage != null && listEquals(firmwareImage!.hash, active?.hash);
 
   DfuStep get step {
@@ -227,9 +233,7 @@ class DfuController extends ChangeNotifier {
     try {
       // On the web this opens the browser's chooser and returns once the user
       // picks a device, so connect to it right away.
-      await UniversalBle.startScan(
-        platformConfig: PlatformConfig(web: WebOptions(optionalServices: [UniversalBleSmpTransport.service])),
-      );
+      await UniversalBle.startScan(scanFilter: kIsWeb ? ScanFilter(withServices: [UniversalBleSmpTransport.service]) : null);
     } catch (error) {
       await stopScan();
       if (!kIsWeb) _notices.add(DfuNotice('Scanning failed: $error', retry: scan));
@@ -392,9 +396,7 @@ class DfuController extends ChangeNotifier {
       s.devices.clear();
     });
     try {
-      await UniversalBle.startScan(
-        platformConfig: PlatformConfig(web: WebOptions(optionalServices: [UniversalBleSmpTransport.service])),
-      );
+      await UniversalBle.startScan(scanFilter: ScanFilter(withServices: [UniversalBleSmpTransport.service]));
     } catch (_) {
       return;
     }
@@ -528,6 +530,12 @@ class DfuController extends ChangeNotifier {
       }
     }
   }
+
+  /// Goes on to the test boot with the image that is in slot 1 already.
+  void skipUpload() => _update((s) {
+    s.issue = null;
+    s.uploadedThisSession = true;
+  });
 
   void cancelUpload() => _update((s) {
     s.cancelling = true;

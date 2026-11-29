@@ -123,6 +123,70 @@ void main() {
     expect(controller.state.canConfirm, isTrue);
   });
 
+  testWidgets('an image already in slot 1 can be test-booted without uploading', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    final image = File('assets/firmware/mcumgr-demo-1.0.1.signed.bin').readAsBytesSync();
+    controller.state
+      ..linkUp = true
+      ..images = [
+        SlotImage.fromMap({
+          'active': true,
+          'version': '1.0.0',
+          'confirmed': true,
+          'hash': <int>[1],
+        }),
+        SlotImage.fromMap({'slot': 1, 'version': '1.0.1', 'hash': McubootImage.parse(image).hash}),
+      ];
+    controller.setFirmware(image, 'demo.bin');
+    Widget screen() => MaterialApp(
+      home: UpdateScreen(controller: controller, onLeave: () {}),
+    );
+    await tester.pumpWidget(screen());
+
+    await tester.tap(find.text('Continue to test boot'));
+    expect(controller.state.step, DfuStep.testBoot);
+  });
+
+  testWidgets('the side panel follows an upload and a lost link', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..linkUp = true
+      ..activity = Activity.uploading
+      ..images = [
+        SlotImage.fromMap({'active': true, 'version': '1.0.0', 'confirmed': true}),
+        SlotImage.fromMap({
+          'slot': 1,
+          'version': '1.0.1',
+          'bootable': true,
+          'hash': <int>[2],
+        }),
+      ];
+    Widget screen() => MaterialApp(
+      home: UpdateScreen(controller: controller, onLeave: () {}),
+    );
+    await tester.pumpWidget(screen());
+    expect(find.text('Receiving firmware…'), findsOneWidget);
+    expect(find.text('1.0.1'), findsNothing);
+
+    controller.state
+      ..linkUp = false
+      ..activity = Activity.restarting;
+    await tester.pumpWidget(screen());
+    expect(find.text('Image slots, last seen'), findsOneWidget);
+    expect(find.text('Disconnected'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a button ignores presses right after it replaces another', (tester) async {
     final controller = DfuController();
     addTearDown(controller.dispose);

@@ -110,6 +110,7 @@ ThemeData buildTheme(Brightness brightness, {bool highContrast = false}) {
   );
   return ThemeData(
     colorScheme: scheme,
+    fontFamily: kIsWeb ? 'Roboto Web' : null,
     textTheme: _appleFont ? _appleTracking : null,
     filledButtonTheme: FilledButtonThemeData(
       style: buttons.copyWith(
@@ -178,7 +179,10 @@ const tabular = [FontFeature.tabularFigures()];
 
 /// Whether a step's main button takes the keyboard focus. Not on touch
 /// platforms, where it would move the screen reader.
-bool get focusesPrimary => defaultTargetPlatform == TargetPlatform.macOS;
+bool get focusesPrimary => switch (defaultTargetPlatform) {
+  TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => true,
+  _ => false,
+};
 
 /// Whether to leave out movement. iOS reports Reduce Motion on its own; other
 /// platforms report that animations are off.
