@@ -33,6 +33,12 @@ CBOR, splits them into ordered writes, reassembles notifications into responses,
 and runs the image-state commands. Upload progress only moves when the device
 acknowledges bytes.
 
+## Try the web demo
+
+Open the [MCUmgr DFU web demo](https://usmanmehmood55.github.io/mcumgr_dfu/)
+in Chrome on desktop or Android and connect a nearby Bluetooth SMP device.
+The demo includes signed firmware for the nRF52840 DK test fixture.
+
 ## Use with a BLE connection
 
 Implement `SmpTransport` for your BLE stack. The SMP service is
