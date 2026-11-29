@@ -1,0 +1,27 @@
+name: mcumgr_dfu_example
+description: "Updates a Zephyr device's firmware over Bluetooth LE with mcumgr_dfu and universal_ble."
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  universal_ble: ^3.4.1
+  file_picker: ^13.4.1
+  mcumgr_dfu:
+    path: ..
+  wakelock_plus: ^1.8.2
+  app_settings: ^9.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/firmware/

@@ -1,9 +1,18 @@
 # MCUmgr DFU
 
-`mcumgr_dfu` lets a Dart or Flutter app update the firmware on a microcontroller,
-over Bluetooth LE. This is device firmware update (DFU): the app sends a new
-signed image to a device that is already deployed, and the device switches to
-it after a reboot.
+`mcumgr_dfu` is a pure Dart package that lets a Dart or Flutter app perform
+device firmware updates (DFU) over Bluetooth LE. The app sends a new signed
+image to a microcontroller that is already deployed, and the device switches
+to it after a reboot.
+
+<p>
+  <img src="https://raw.githubusercontent.com/usmanmehmood55/mcumgr_dfu/main/doc/screenshots/upload.png" width="32%" alt="Uploading 1.0.1: 75 percent at 20.6 KB/s">
+  <img src="https://raw.githubusercontent.com/usmanmehmood55/mcumgr_dfu/main/doc/screenshots/confirm.png" width="32%" alt="Keep 1.0.1? The running image matches the uploaded one">
+  <img src="https://raw.githubusercontent.com/usmanmehmood55/mcumgr_dfu/main/doc/screenshots/slots.png" width="32%" alt="Slot 0 runs 1.0.1, confirmed; slot 1 holds 1.0.0">
+</p>
+
+The [example app](example) updating an nRF52840 DK from an iPhone: upload,
+confirm after a test boot, and the image slots afterwards.
 
 The package targets devices built on [Zephyr](https://zephyrproject.org), an
 open-source real-time operating system for microcontrollers, with the
@@ -19,7 +28,7 @@ commands use SMP, the Simple Management Protocol: each message is an 8-byte
 header followed by a CBOR payload, and it can travel over Bluetooth LE, a
 serial port or UDP.
 
-`mcumgr_dfu` is a pure-dart SMP client for those commands. It frames requests in
+`mcumgr_dfu` is an SMP client for those commands. It frames requests in
 CBOR, splits them into ordered writes, reassembles notifications into responses,
 and runs the image-state commands. Upload progress only moves when the device
 acknowledges bytes.
@@ -32,7 +41,8 @@ Implement `SmpTransport` for your BLE stack. The SMP service is
 Your transport reports how many bytes one write can carry, and changes the
 connection generation whenever a new physical connection replaces the old one.
 The [Zephyr SMP transport specification](https://docs.zephyrproject.org/latest/services/device_mgmt/smp_transport.html)
-has the details.
+has the details. The [example app](example) includes a complete transport for
+[universal_ble](https://pub.dev/packages/universal_ble).
 
 ```dart
 import 'dart:typed_data';

@@ -1,3 +1,13 @@
+## 0.1.0-dev.5
+
+- Add a Flutter example app for Android, iOS, macOS and Chrome, with a
+  `universal_ble` `SmpTransport` to copy. It connects, uploads, test-boots and
+  resets by hand, and confirms an image only if its hash matches the upload.
+- Bundle signed demo images for the nRF52840 DK with the example. The repository
+  has the Zephyr firmware they are built from, in `test_firmware`.
+
+The library itself is unchanged from 0.1.0-dev.4.
+
 ## 0.1.0-dev.4
 
 - Every failure other than a device rejection throws

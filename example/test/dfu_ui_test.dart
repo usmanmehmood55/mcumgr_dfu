@@ -1,0 +1,177 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mcumgr_dfu_example/dfu_controller.dart';
+import 'package:mcumgr_dfu_example/mcuboot_image.dart';
+import 'package:mcumgr_dfu_example/screens/update_screen.dart';
+import 'package:mcumgr_dfu_example/widgets/parts.dart';
+import 'package:mcumgr_dfu_example/widgets/shapes.dart';
+
+void main() {
+  test('confirmation requires the running hash to match the expected upload', () {
+    final state = DfuState()
+      ..linkUp = true
+      ..images = [
+        SlotImage.fromMap({
+          'active': true,
+          'confirmed': false,
+          'hash': <int>[1],
+        }),
+      ];
+
+    expect(state.canConfirm, isFalse);
+    state.uploadedHash = Uint8List.fromList([2]);
+    expect(state.canConfirm, isFalse);
+    state.uploadedHash = Uint8List.fromList([1]);
+    expect(state.canConfirm, isTrue);
+    state.linkUp = false;
+    expect(state.canConfirm, isFalse);
+  });
+
+  testWidgets('phone confirmation shows hash evidence and disables Confirm on mismatch', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..linkUp = true
+      ..images = [
+        SlotImage.fromMap({
+          'active': true,
+          'version': '1.0.1',
+          'hash': <int>[1],
+        }),
+      ]
+      ..uploadedHash = Uint8List.fromList([2]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(393, 852), padding: EdgeInsets.only(bottom: 34), viewPadding: EdgeInsets.only(bottom: 34)),
+          child: UpdateScreen(controller: controller, onLeave: () {}),
+        ),
+      ),
+    );
+
+    final confirm = find.ancestor(of: find.text('Confirm 1.0.1'), matching: find.byWidgetPredicate((widget) => widget is FilledButton));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(find.text('Doesn’t match the image you uploaded'), findsOneWidget);
+    expect(find.text('Running 01'), findsOneWidget);
+    expect(find.text('Expected 02'), findsOneWidget);
+    final reset = find.ancestor(
+      of: find.text('Reset without confirming'),
+      matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
+    );
+    final note = find.text('Resetting goes back to the previous image.');
+    expect(tester.getBottomLeft(note).dy, closeTo(852 - 34, 1));
+    expect(tester.getTopLeft(note).dy, greaterThan(tester.getBottomLeft(reset).dy));
+    final deviceCard = find.ancestor(of: find.text('Device and slots'), matching: find.byType(Card));
+    final steps = find.byType(StepTrack);
+    final heading = find.text('Keep 1.0.1?');
+    expect(tester.getTopLeft(steps).dy - tester.getBottomLeft(deviceCard).dy, closeTo(24, 1));
+    expect(tester.getTopLeft(heading).dy - tester.getBottomLeft(steps).dy, greaterThanOrEqualTo(24));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('slot summary stays concise during upload and reconnect', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..linkUp = true
+      ..activity = Activity.uploading
+      ..images = [
+        SlotImage.fromMap({'active': true, 'version': '1.0.1', 'confirmed': true}),
+        SlotImage.fromMap({
+          'slot': 1,
+          'version': '1.0.2',
+          'hash': <int>[2],
+        }),
+      ];
+    Widget screen() => MaterialApp(
+      home: UpdateScreen(controller: controller, onLeave: () {}),
+    );
+
+    await tester.pumpWidget(screen());
+    expect(find.text('Running 1.0.1 · Updating slot 1'), findsOneWidget);
+
+    controller.state
+      ..linkUp = false
+      ..activity = Activity.restarting;
+    await tester.pumpWidget(screen());
+    expect(find.text('Last seen: 1.0.1 · Slot 1: 1.0.2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('an image chosen while confirming replaces the uploaded one', () {
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    final image = File('assets/firmware/mcumgr-demo-1.0.1.signed.bin').readAsBytesSync();
+    controller.state
+      ..linkUp = true
+      ..uploadedHash = Uint8List.fromList([2])
+      ..images = [
+        SlotImage.fromMap({'active': true, 'hash': McubootImage.parse(image).hash}),
+      ];
+
+    controller.setFirmware(Uint8List(8), 'wrong.bin');
+    expect(controller.state.uploadedHash, isNotNull);
+    expect(controller.state.canConfirm, isFalse);
+    controller.setFirmware(image, 'demo.bin');
+    expect(controller.state.canConfirm, isTrue);
+  });
+
+  testWidgets('a button ignores presses right after it replaces another', (tester) async {
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..linkUp = true
+      ..images = [
+        SlotImage.fromMap({'active': true, 'version': '1.0.0', 'confirmed': true}),
+      ];
+    Widget screen() => MaterialApp(
+      home: UpdateScreen(controller: controller, onLeave: () {}),
+    );
+    await tester.pumpWidget(screen());
+    controller.state.activity = Activity.uploading;
+    await tester.pumpWidget(screen());
+
+    await tester.tap(find.text('Cancel upload'));
+    expect(controller.state.cancelling, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Cancel upload'));
+    expect(controller.state.cancelling, isTrue);
+  });
+
+  testWidgets('loader reaches each shape endpoint and wraps to its starting shape', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Center(child: ShapeLoader())));
+    final boxes = find.descendant(of: find.byType(ShapeLoader), matching: find.byType(DecoratedBox));
+    ShapeBorder currentShape() => (tester.widget<DecoratedBox>(boxes).decoration as ShapeDecoration).shape;
+
+    await tester.pump();
+    expect(currentShape(), MaterialShapeBorder(shape: MaterialShapes.softBurst));
+    await tester.pump(const Duration(milliseconds: 325));
+    expect(currentShape(), isNot(MaterialShapeBorder(shape: MaterialShapes.softBurst)));
+    await tester.pump(const Duration(milliseconds: 325));
+    expect(currentShape(), MaterialShapeBorder(shape: MaterialShapes.cookie9Sided));
+    await tester.pump(const Duration(milliseconds: 3900));
+    expect(currentShape(), MaterialShapeBorder(shape: MaterialShapes.softBurst));
+  });
+
+  testWidgets('loader holds a static shape with reduced motion', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Center(child: ShapeLoader()),
+        ),
+      ),
+    );
+    final rotation = find.descendant(of: find.byType(ShapeLoader), matching: find.byType(Transform));
+    final initial = tester.widget<Transform>(rotation).transform;
+    await tester.pump(const Duration(milliseconds: 975));
+    expect(tester.widget<Transform>(rotation).transform, initial);
+  });
+}

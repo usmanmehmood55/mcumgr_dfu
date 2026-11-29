@@ -1,0 +1,71 @@
+# mcumgr_dfu example
+
+This Flutter app updates the firmware on a Zephyr device over Bluetooth LE, using
+`mcumgr_dfu` with [universal_ble](https://pub.dev/packages/universal_ble). It
+runs on Android, iOS, macOS and Chrome, and works with any device that has the
+MCUmgr SMP service, such as Zephyr's `smp_svr` sample. The UI is Material 3
+Expressive.
+
+```bash
+flutter run -d chrome
+```
+
+## The flow
+
+1. Connect: scan and tap a device. In Chrome, pick it in the browser's chooser.
+2. Upload: choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2, for the
+   nRF52840 DK) or browse for a signed MCUboot `.bin`, then send it to slot 1.
+3. Test boot: the app marks the new image for a test boot, resets the device and
+   reconnects.
+4. Confirm: if the device is running the image you uploaded, confirm it to keep
+   it. The button stays off while the hashes differ. To watch MCUboot go back to
+   the previous image, use **Reset without confirming**.
+
+After every connection the app reads the image slots and opens the step the
+device is at. A device that is already in a test boot goes straight to Confirm,
+where you choose the image to compare it with.
+
+Turn on **SMP reassembly**, under **Upload options**, only if the firmware
+enables it (`CONFIG_MCUMGR_TRANSPORT_BT_REASSEMBLY`). Uploads then send larger
+requests split over several writes, which is faster.
+
+If the link drops, the app keeps the step and the chosen image. Reconnect and
+upload the same image again, and the device resumes from where it stopped.
+
+## Bundled demo firmware
+
+The three bundled images are for the
+[nRF52840 DK fixture](../test_firmware/README.md). If you rebuild the fixture,
+copy the three versioned `mcumgr-demo-*.signed.bin` outputs into
+`assets/firmware/` before rebuilding this app. The images' licenses are in
+[LICENSES.txt](assets/firmware/LICENSES.txt); update it if the SDK changes.
+
+## The code
+
+- [lib/universal_ble_smp_transport.dart](lib/universal_ble_smp_transport.dart)
+  is the `SmpTransport`. Copy it into your own app.
+- [lib/mcuboot_image.dart](lib/mcuboot_image.dart) reads the version and hash
+  from a signed image. The app uses them to refuse a wrong file before sending it
+  and to compare the running hash with the uploaded one.
+- [lib/dfu_controller.dart](lib/dfu_controller.dart) runs the update: scanning,
+  connecting, each SMP step, and reconnecting after a reset. It works out the
+  current step from the device's slots.
+- [lib/mac_menu.dart](lib/mac_menu.dart) is the macOS menu bar and its shortcuts.
+- [lib/screens/](lib/screens) and [lib/widgets/](lib/widgets) are the UI.
+- [icon/](icon) has the app icon's source. Its cloud is from
+  [Phosphor Icons](https://phosphoricons.com) (MIT).
+
+## What a real app adds
+
+The example trusts whatever device you tap and any valid MCUboot image. A real
+app should check the device's identity, and that the image is meant for it,
+before updating. The example won't confirm an image unless the hash matches, but
+a real app should also check that the device works first. It would also
+reconnect and resume on its own after a dropped link.
+
+While it uploads or waits for a reset, the example keeps the screen awake. On iOS
+it also declares the `bluetooth-central` background mode. Android has no
+equivalent here: to upload in the background, an app needs a foreground service.
+
+In Chrome, reconnecting after the reset may fail until you pick the device in
+the chooser again. The app offers that when it happens.
