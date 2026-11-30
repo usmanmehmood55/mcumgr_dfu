@@ -36,18 +36,18 @@ binary into the output directory.
 | `candidate/` | `mcumgr-demo-1.0.1.hex` | `mcumgr-demo-1.0.1.signed.bin` |
 | `swap/` | `mcumgr-demo-1.0.2.hex` | `mcumgr-demo-1.0.2.signed.bin` |
 
-MCUboot uses two physical slots, so the third build lets you replace the inactive
-image and swap again. Keep this firmware on the bench: it uses the SDK's sample
-signing key and exposes unauthenticated BLE management commands.
+MCUboot uses two physical slots, so the third build lets you replace the
+inactive image and swap again. Keep this firmware on the bench, because it uses
+the SDK's sample signing key and exposes unauthenticated BLE management
+commands.
 
 ## Serial output
 
 Open the DK's application UART at 115200 baud in an ANSI-capable terminal.
 Application logs use green for info, yellow for warnings, and red for errors.
-Each boot logs `Starting MCUmgr demo (version: …)` with the version the image was
-signed with. Zephyr's MCUmgr callbacks log when an upload starts, completes, or
-stops. They only log, so the upload, test boot, and confirmation still follow the
-standard MCUmgr and MCUboot flow.
+Each boot logs `Starting MCUmgr demo (version: …)` with the version the image
+was signed with. Zephyr's MCUmgr callbacks log when an upload starts, completes,
+or stops. They don't change how updates work.
 
 ## Verify in the MCUmgr DFU example
 
@@ -59,7 +59,7 @@ standard MCUmgr and MCUboot flow.
 5. Upload and test boot 1.0.1 again, then confirm it. Reset once more and
    check that 1.0.1 is still active and confirmed.
 6. Upload 1.0.2. Check that 1.0.1 is still active and that 1.0.2 is in the
-   inactive slot. Test boot 1.0.2 and reset without confirming; MCUboot should
+   inactive slot. Test boot 1.0.2 and reset without confirming. MCUboot should
    return to 1.0.1. To test persistence, upload and test boot 1.0.2 again,
    confirm it, and check that it stays active after another reset.
 

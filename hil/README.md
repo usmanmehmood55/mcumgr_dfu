@@ -2,7 +2,7 @@
 
 The macOS Flutter runner tests the public `mcumgr_dfu` API through
 `universal_ble` against a production-configured WellSole nRF52840 DK. It is an
-opt-in bench tool, and the DFU package itself stays pure Dart.
+opt-in bench tool.
 
 ## Stock Zephyr fixture
 
@@ -50,7 +50,7 @@ rejected.
 If the host BLE link fails, put the WellSole OTA peer firmware on one DK and run
 the Dart client against the other. The peer exchanges raw SMP frames over its own
 BLE link. A passing relay run verifies the Dart update lifecycle and the DUT's
-boot behavior. The macOS transport result stays independent.
+boot behavior. It doesn't test the macOS Bluetooth link.
 
 ```sh
 ./run_relay.sh WELLSOLE_ROOT PEER_UART DUT_SIDE DUT_ID PEER_ID \
@@ -82,4 +82,4 @@ active image unchanged.
 
 Writes default to 180 bytes. Chrome rejects overlapping GATT writes, so keep
 `pipeline=1` outside probes. When Chrome cannot reconnect after a reboot or link
-loss, the page logs `pick_required`; click the button again to re-select the DK.
+loss, the page logs `pick_required`. Click the button again to re-select the DK.

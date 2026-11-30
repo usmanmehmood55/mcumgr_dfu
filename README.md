@@ -1,9 +1,8 @@
 # MCUmgr DFU
 
-`mcumgr_dfu` is a pure Dart package that lets a Dart or Flutter app perform
-device firmware updates (DFU) over Bluetooth LE. The app sends a new signed
-image to a microcontroller that is already deployed, and the device switches
-to it after a reboot.
+Update the firmware of a Zephyr device over Bluetooth LE, from a Flutter app.
+`mcumgr_dfu` is a Dart client for MCUmgr, for devices that use the MCUboot
+bootloader.
 
 <p>
   <img src="https://raw.githubusercontent.com/usmanmehmood55/mcumgr_dfu/main/doc/screenshots/upload.png" width="32%" alt="Uploading 1.0.1: 75 percent at 20.6 KB/s">
@@ -11,96 +10,247 @@ to it after a reboot.
   <img src="https://raw.githubusercontent.com/usmanmehmood55/mcumgr_dfu/main/doc/screenshots/slots.png" width="32%" alt="Slot 0 runs 1.0.1, confirmed; slot 1 holds 1.0.0">
 </p>
 
-The [example app](example) updating an nRF52840 DK from an iPhone: upload,
-confirm after a test boot, and the image slots afterwards.
+This is the [example app](example). You can try it in Chrome as a
+[web demo](https://usmanmehmood55.github.io/mcumgr_dfu/).
 
-The package targets devices built on [Zephyr](https://zephyrproject.org), an
-open-source real-time operating system for microcontrollers, with the
-[MCUboot](https://docs.mcuboot.com) bootloader. MCUboot keeps the running image
-and the new one in separate flash slots. It boots the new image as a test and
-goes back to the old one on the next reboot unless the app confirms it.
+## How an update works
 
-Zephyr's device-management subsystem is
-[MCUmgr](https://docs.zephyrproject.org/latest/services/device_mgmt/mcumgr.html).
-It accepts commands such as uploading an image, listing the images in each
-slot, marking one for test or as confirmed, and resetting the device. These
-commands use SMP, the Simple Management Protocol: each message is an 8-byte
-header followed by a CBOR payload, and it can travel over Bluetooth LE, a
-serial port or UDP.
+1. Upload the new signed image to slot 1. The device keeps running.
+2. Mark it for a test boot and reset the device.
+3. MCUboot swaps the slots and starts the new image.
+4. Reconnect and check that the device works.
+5. Confirm the image to keep it. If you don't, MCUboot goes back to the old
+   one on the next reset.
 
-`mcumgr_dfu` is an SMP client for those commands. It frames requests in
-CBOR, splits them into ordered writes, reassembles notifications into responses,
-and runs the image-state commands. Upload progress only moves when the device
-acknowledges bytes.
+## Before you start
 
-## Try the web demo
+- [Set up your firmware](doc/firmware.md): the configuration to copy, and which
+  file to send.
+- [Set up your app](doc/app_setup.md): the Bluetooth permissions to paste for each
+  platform.
 
-Open the [MCUmgr DFU web demo](https://usmanmehmood55.github.io/mcumgr_dfu/)
-in Chrome on desktop or Android and connect a nearby Bluetooth SMP device.
-The demo includes signed firmware for the nRF52840 DK test fixture.
+## Install
 
-## Use with a BLE connection
+```sh
+flutter pub add mcumgr_dfu universal_ble
+```
 
-Implement `SmpTransport` for your BLE stack. The SMP service is
-`8d53dc1d-1db7-4cd3-868b-8a527460aa84`, and its characteristic
-`da2e7828-fbce-4e01-ae9e-261174997c48` takes writes and sends notifications.
-Your transport reports how many bytes one write can carry, and changes the
-connection generation whenever a new physical connection replaces the old one.
-The [Zephyr SMP transport specification](https://docs.zephyrproject.org/latest/services/device_mgmt/smp_transport.html)
-has the details. The [example app](example) includes a complete transport for
-[universal_ble](https://pub.dev/packages/universal_ble).
+Then download the transport, the file that connects the two packages, into your
+`lib` folder:
+
+```sh
+curl -o lib/universal_ble_smp_transport.dart https://raw.githubusercontent.com/usmanmehmood55/mcumgr_dfu/main/example/lib/universal_ble_smp_transport.dart
+```
+
+Or [copy it by hand](example/lib/universal_ble_smp_transport.dart). You can also
+[use another Bluetooth library](doc/custom_transport.md).
+
+## The code
+
+All of it is in one file,
+[quick_start.dart](example/lib/quick_start.dart).
+
+### Imports
 
 ```dart
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:mcumgr_dfu/mcumgr_dfu.dart';
+import 'package:universal_ble/universal_ble.dart';
 
-Future<void> stageFirmware(
-  SmpTransport connectedTransport,
-  Uint8List signedImage,
-  void Function(double) onProgress, {
-  bool allowFragmentation = false,
-}) async {
-  final client = McuMgrClient(connectedTransport);
-  await client.open();
+import 'universal_ble_smp_transport.dart';
+```
+
+### 1. Find the device
+
+Scan for a device that advertises the SMP service. This takes the first one, so
+show a list instead if there could be several.
+
+```dart
+Future<BleDevice> findDevice() async {
+  final filter = ScanFilter(withServices: [UniversalBleSmpTransport.service]);
+  // In a browser the user picks the device, so call this from a button press.
+  if (kIsWeb) return UniversalBle.requestDevice(scanFilter: filter);
+
+  await UniversalBle.requestPermissions();
+  final firstFound = UniversalBle.scanStream.first;
+  await UniversalBle.startScan(scanFilter: filter);
   try {
-    await client.upload(
-      signedImage,
-      onProgress: onProgress,
-      cancelled: () => false,
-      allowFragmentation: allowFragmentation,
-    );
+    return await firstFound.timeout(const Duration(seconds: 15));
   } finally {
-    await client.close();
+    await UniversalBle.stopScan();
   }
 }
 ```
 
-Only set `allowFragmentation` if the target can reassemble SMP requests that
-arrive over several writes. If the link's write size is too small for the first
-upload packet, the target needs reassembly anyway. Uploads send one SMP request
-at a time. When the device rejects a command, the client throws
-`SmpCommandError` with the SMP `code` and `group`.
+### 2. Connect
 
-After uploading, check the candidate with `images()`, then call `test()` with
-its MCUboot image hash before `reset()`. Once you reconnect, check the device
-identity and the active image's hash and version, and only then call
-`confirm()`. Your app decides which device to update, how to reconnect, whether
-the package is valid, and when to activate or confirm the new image.
+Every connection needs a new transport and a new client, with a higher
+generation than the last.
 
-## Hardware-in-the-loop testing
+```dart
+int _generation = 0;
 
-The package works with any `SmpTransport`. Its hardware tests use
-[universal_ble](https://pub.dev/packages/universal_ble) and run on nRF52840
-development kits. They grew out of the
-[universal_ble HIL/FIT setup](https://github.com/usmanmehmood55/universal_ble/tree/main/hil)
-and check fragmented SMP requests, recovery from failed writes, interrupted
-uploads, rejection of corrupt images, MCUboot rollback, and a confirmed image
-surviving a reboot. [hil/README.md](hil/README.md) explains how to run them.
+Future<McuMgrClient> connect(String deviceId) async {
+  await UniversalBle.connect(deviceId, timeout: const Duration(seconds: 15));
+  final transport = UniversalBleSmpTransport(deviceId, ++_generation);
+  final client = McuMgrClient(transport);
+  try {
+    await client.open();
+    return client;
+  } catch (_) {
+    await disconnect(client);
+    rethrow;
+  }
+}
 
-## Maintainer
+Future<void> disconnect(McuMgrClient client) async {
+  final transport = client.transport as UniversalBleSmpTransport;
+  // The link may already be gone, so ignore errors here.
+  await client.close().catchError((_) {});
+  await transport.disconnect().catchError((_) {});
+  await transport.dispose();
+}
+```
 
-Usman Mehmood
+### 3. Upload
 
-[usman-embedded.com](https://usman-embedded.com) ·
+This sends the image to slot 1 while the old firmware keeps running. The hash it
+returns identifies the new image in the next steps.
+
+```dart
+Future<Uint8List> upload(
+  McuMgrClient client,
+  Uint8List signedImage,
+  void Function(double progress) onProgress,
+) async {
+  await client.upload(
+    signedImage,
+    onProgress: onProgress, // 0.0 to 1.0
+    cancelled: () => false, // return true to stop the upload
+  );
+  final images = await client.images();
+  final uploaded = images.firstWhere((image) => image['slot'] == 1);
+  return uploaded['hash'] as Uint8List;
+}
+```
+
+### 4. Test boot
+
+Without `test()`, the reset would start the old image again.
+
+```dart
+Future<void> testAndReset(McuMgrClient client, Uint8List hash) async {
+  await client.test(hash); // boot this image once
+  await client.reset();
+}
+```
+
+### 5. Reconnect
+
+The reset drops the link. Keep trying, because swapping the images can take a
+minute or two.
+
+```dart
+Future<McuMgrClient> reconnect(String deviceId) async {
+  final deadline = DateTime.now().add(const Duration(minutes: 2));
+  while (true) {
+    await Future<void>.delayed(const Duration(seconds: 3));
+    try {
+      return await connect(deviceId);
+    } catch (_) {
+      if (DateTime.now().isAfter(deadline)) rethrow;
+    }
+  }
+}
+```
+
+### 6. Confirm
+
+Only confirm if the new image is the one running, and only after checking that
+the device works. Otherwise MCUboot goes back to the old image on the next reset.
+
+```dart
+Future<bool> confirm(
+  McuMgrClient client,
+  Uint8List hash,
+  Future<bool> Function() deviceWorks,
+) async {
+  final images = await client.images();
+  final running = images.firstWhere((image) => image['active'] == true);
+  final isNewImage = listEquals(running['hash'] as Uint8List, hash);
+  if (!isNewImage) return false; // MCUboot went back to the old image
+
+  if (!await deviceWorks()) {
+    await client.reset(); // not confirmed, so the old image comes back
+    return false;
+  }
+  await client.confirm(hash); // keep the new image
+  return true;
+}
+```
+
+### Put it together
+
+```dart
+Future<bool> updateFirmware(
+  String deviceId,
+  Uint8List signedImage, {
+  required void Function(double progress) onProgress,
+  required Future<bool> Function() deviceWorks,
+}) async {
+  var client = await connect(deviceId);
+  final Uint8List hash;
+  try {
+    hash = await upload(client, signedImage, onProgress);
+    await testAndReset(client, hash);
+  } finally {
+    await disconnect(client);
+  }
+
+  client = await reconnect(deviceId);
+  try {
+    return await confirm(client, hash, deviceWorks);
+  } finally {
+    await disconnect(client);
+  }
+}
+```
+
+Call it from a button. Here the image is an asset of the app, listed under
+`flutter: assets:` in `pubspec.yaml`. To let the user choose a file, use
+[file_picker](https://pub.dev/packages/file_picker).
+
+```dart
+Future<void> onUpdatePressed() async {
+  final file = await rootBundle.load('assets/zephyr.signed.bin');
+  final device = await findDevice();
+  final kept = await updateFirmware(
+    device.deviceId,
+    Uint8List.sublistView(file),
+    onProgress: (progress) => print('${(progress * 100).round()}%'),
+    deviceWorks: () async {
+      // Check your device here: read a characteristic, look at a sensor value.
+      return true;
+    },
+  );
+  print(kept ? 'Updated' : 'Back on the old firmware');
+}
+```
+
+## What your app still has to do
+
+- Pick the right device, and send it an image made for it.
+- Check that the device works, in `deviceWorks`.
+- Upload again if the link drops. The device continues where it stopped, if it
+  kept the data.
+- [Handle errors](doc/troubleshooting.md), and slow uploads.
+
+## More
+
+[Example app](example) · [Hardware tests](hil/README.md)
+
+Made by Usman Mehmood · [usman-embedded.com](https://usman-embedded.com) ·
 [usmanmehmood55@gmail.com](mailto:usmanmehmood55@gmail.com)

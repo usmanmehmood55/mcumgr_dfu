@@ -1,3 +1,10 @@
+## Unreleased
+
+- Rewrite the README around a complete update in short blocks, and move the
+  details to `doc/`: firmware, app setup, troubleshooting and other Bluetooth
+  libraries.
+- Example: add `quick_start.dart`, a minimal, complete update.
+
 ## 0.1.0-dev.7
 
 - Example: shorter transitions that can be interrupted and follow the reading
@@ -5,7 +12,7 @@
 - Example: in Chrome, show when the browser's chooser is open, and report its
   failures. The menu icon follows the platform.
 
-The library itself is unchanged from 0.1.0-dev.6.
+The library is unchanged from 0.1.0-dev.6.
 
 ## 0.1.0-dev.6
 
@@ -17,7 +24,7 @@ The library itself is unchanged from 0.1.0-dev.6.
 - Link a [web demo](https://usmanmehmood55.github.io/mcumgr_dfu/) of the example
   from the README.
 
-The library itself is unchanged from 0.1.0-dev.5.
+The library is unchanged from 0.1.0-dev.5.
 
 ## 0.1.0-dev.5
 
@@ -27,7 +34,7 @@ The library itself is unchanged from 0.1.0-dev.5.
 - Bundle signed demo images for the nRF52840 DK with the example. The repository
   has the Zephyr firmware they are built from, in `test_firmware`.
 
-The library itself is unchanged from 0.1.0-dev.4.
+The library is unchanged from 0.1.0-dev.4.
 
 ## 0.1.0-dev.4
 

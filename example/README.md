@@ -12,17 +12,17 @@ flutter run -d chrome
 
 ## The flow
 
-1. Connect: scan and tap a device. In Chrome, pick it in the browser's
+1. Scan and tap a device to connect. In Chrome, pick it in the browser's
    chooser, which lists only devices that advertise the SMP service.
-2. Upload: choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2, for the
+2. Choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2, for the
    nRF52840 DK) or browse for a signed MCUboot `.bin`, then send it to slot 1. On
    a Mac or in Chrome you can also drop the file on the window. If slot 1 already
    holds that image, you can skip the upload.
-3. Test boot: the app marks the new image for a test boot, resets the device and
-   reconnects.
-4. Confirm: if the device is running the image you uploaded, confirm it to keep
-   it. The button stays off while the hashes differ. To watch MCUboot go back to
-   the previous image, use **Reset without confirming**.
+3. Start the test boot. The app marks the new image for a test boot, resets the
+   device and reconnects.
+4. If the device is running the image you uploaded, confirm it to keep it. The
+   button stays off while the hashes differ. To watch MCUboot go back to the
+   previous image, use **Reset without confirming**.
 
 After every connection the app reads the image slots and opens the step the
 device is at. A device that is already in a test boot goes straight to Confirm,
@@ -41,10 +41,12 @@ The three bundled images are for the
 [nRF52840 DK fixture](../test_firmware/README.md). If you rebuild the fixture,
 copy the three versioned `mcumgr-demo-*.signed.bin` outputs into
 `assets/firmware/` before rebuilding this app. The images' licenses are in
-[LICENSES.txt](assets/firmware/LICENSES.txt); update it if the SDK changes.
+[LICENSES.txt](assets/firmware/LICENSES.txt). Update it if the SDK changes.
 
 ## The code
 
+- [lib/quick_start.dart](lib/quick_start.dart) is a minimal, complete update.
+  The package README and [example.md](example.md) show it.
 - [lib/universal_ble_smp_transport.dart](lib/universal_ble_smp_transport.dart)
   is the `SmpTransport`. Copy it into your own app.
 - [lib/mcuboot_image.dart](lib/mcuboot_image.dart) reads the version and hash
@@ -54,8 +56,8 @@ copy the three versioned `mcumgr-demo-*.signed.bin` outputs into
   connecting, each SMP step, and reconnecting after a reset. It works out the
   current step from the device's slots.
 - [lib/mac_menu.dart](lib/mac_menu.dart) is the macOS menu bar and its shortcuts.
-- [lib/leave_guard.dart](lib/leave_guard.dart) asks before a browser tab closes
-  during an upload or a restart.
+- [lib/leave_guard.dart](lib/leave_guard.dart) makes the browser ask before a
+  tab closes during an upload or a restart.
 - [lib/screens/](lib/screens) and [lib/widgets/](lib/widgets) are the UI.
 - [icon/](icon) has the app icon's source. Its cloud is from
   [Phosphor Icons](https://phosphoricons.com) (MIT).
@@ -70,9 +72,9 @@ before updating. The example won't confirm an image unless the hash matches, but
 a real app should also check that the device works first. It would also
 reconnect and resume on its own after a dropped link.
 
-While it uploads or waits for a reset, the example keeps the screen awake. On iOS
-it also declares the `bluetooth-central` background mode. Android has no
-equivalent here: to upload in the background, an app needs a foreground service.
+While it uploads or waits for a reset, the example keeps the screen awake. On
+iOS it also declares the `bluetooth-central` background mode. On Android, an app
+needs a foreground service to upload in the background.
 
 In Chrome, reconnecting after the reset may fail until you pick the device in
 the chooser again. The app offers that when it happens.
