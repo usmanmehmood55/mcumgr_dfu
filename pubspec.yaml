@@ -1,6 +1,6 @@
 name: mcumgr_dfu
 description: Update Zephyr and MCUboot firmware over Bluetooth LE from Flutter. A Dart client for MCUmgr (SMP) image upload, test boot, rollback and confirm.
-version: 0.1.0-dev.7
+version: 0.1.0-dev.8
 repository: https://github.com/usmanmehmood55/mcumgr_dfu
 
 environment:

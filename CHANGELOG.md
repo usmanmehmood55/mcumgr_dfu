@@ -1,9 +1,11 @@
-## Unreleased
+## 0.1.0-dev.8
 
 - Rewrite the README around a complete update in short blocks, and move the
   details to `doc/`: firmware, app setup, troubleshooting and other Bluetooth
   libraries.
 - Example: add `quick_start.dart`, a minimal, complete update.
+
+The library is unchanged from 0.1.0-dev.7.
 
 ## 0.1.0-dev.7
 
