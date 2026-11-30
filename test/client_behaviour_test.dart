@@ -315,11 +315,16 @@ void main() {
 
   group('SmpCbor', () {
     test('round-trips integers beyond 32 bits', () {
-      for (final value in [0xFFFFFFFF, 1 << 32, (1 << 40) + 5, -(1 << 33), 0x7FFFFFFFFFFFFFFF]) {
+      for (final value in [0xFFFFFFFF, 0x100000000, 0x10000000005, -0x200000000]) {
         expect(SmpCbor.decode(SmpCbor.encode(value)), value, reason: '$value');
       }
-      expect(SmpCbor.encode(1 << 32), [0x1b, 0, 0, 0, 1, 0, 0, 0, 0]);
+      expect(SmpCbor.encode(0x100000000), [0x1b, 0, 0, 0, 1, 0, 0, 0, 0]);
     });
+
+    test('round-trips the largest signed 64-bit integer on the VM', () {
+      final value = int.parse('7fffffffffffffff', radix: 16);
+      expect(SmpCbor.decode(SmpCbor.encode(value)), value);
+    }, testOn: 'vm');
 
     test('rejects malformed input', () {
       final cases = {

@@ -21,19 +21,28 @@ const smp = '8d53dc1d-1db7-4cd3-868b-8a527460aa84';
 const chr = 'da2e7828-fbce-4e01-ae9e-261174997c48';
 const commissioning = '00000000-0000-0000-0000-00000000000b';
 
+const fixtureNames = {
+  'nrf52832': 'MCUmgr nRF52832',
+  'nrf52840': 'MCUmgr nRF52840',
+  'nrf54l15': 'MCUmgr nRF54L15',
+};
+
 /// Scenarios; collect_evidence.py knows how many reboots each expects.
 const cases = {'probe', 'reconnect', 'upload', 'rollback', 'success'};
 
 void Function()? onTap;
 
 final view = ValueNotifier<List<String>>(const []);
+Future<void> pendingEvidence = Future.value();
 
 void evidence(String event, [Map<String, Object?> data = const {}]) {
   final line = jsonEncode({'time': DateTime.now().toUtc().toIso8601String(), 'event': event, ...data});
   print(line);
   view.value = [...view.value, line];
-  // tool/serve_harness.py appends these to a file; other servers ignore them.
-  unawaited(http.post(Uri.base.resolve('/evidence'), body: line).then<void>((_) {}, onError: (Object _) {}));
+  // Serialize posts so the report keeps case boundaries in the logged order.
+  pendingEvidence = pendingEvidence.then(
+    (_) => http.post(Uri.base.resolve('/evidence'), body: line).then<void>((_) {}, onError: (Object _) {}),
+  );
 }
 
 String hex(List<int> data) => data.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
@@ -63,14 +72,19 @@ class Config {
       fragment = query['fragment'] != '0',
       reconnect = Duration(seconds: int.parse(query['reconnect'] ?? '90')),
       repick = query['repick'] != '0' {
-    check(RegExp(r'^[0-9a-f]{16}$').hasMatch(factory), 'factory must be 16 hex digits');
-    check(side == 'left' || side == 'right', 'side must be left or right');
+    if (fixtureName == null) {
+      check(RegExp(r'^[0-9a-f]{16}$').hasMatch(factory), 'factory must be 16 hex digits');
+      check(side == 'left' || side == 'right', 'side must be left or right');
+    } else {
+      check(RegExp(r'^(?:[0-9a-f]{64}|[0-9a-f]{128})$').hasMatch(baseline), 'A fixture baseline hash is required');
+    }
     check(scenarios.every(cases.contains), 'case must be a comma list of $cases');
     check(writeSizes.every((size) => size >= 20 && size <= 512), 'write sizes must be 20..512');
     check(pipelines.every((depth) => depth >= 1 && depth <= 16), 'pipeline depths must be 1..16');
   }
 
   final String factory, side, baseline;
+  String? get fixtureName => fixtureNames[side];
   final List<String> scenarios;
   final Duration idle;
 
@@ -199,14 +213,23 @@ class Bench {
     final pending = picking;
     if (pending == null) return;
     UniversalBle.requestDevice(
-          scanFilter: ScanFilter(
-            withManufacturerData: [
-              ManufacturerDataFilter(companyIdentifier: 0xffff, payloadPrefix: unhex('0102${config.factory}')),
-            ],
-          ),
-          platformConfig: PickerPlatformConfig(web: WebOptions(optionalServices: [smp, commissioning])),
+          scanFilter: config.fixtureName != null
+              ? ScanFilter(withNamePrefix: [config.fixtureName!])
+              : ScanFilter(withManufacturerData: [
+                  ManufacturerDataFilter(
+                    companyIdentifier: 0xffff,
+                    payloadPrefix: unhex('${config.side == 'left' ? '0102' : '0101'}${config.factory}'),
+                  ),
+                ]),
+          platformConfig: PickerPlatformConfig(web: WebOptions(optionalServices: [
+            smp,
+            if (config.fixtureName == null) commissioning,
+          ])),
         )
         .then((device) {
+          if (config.fixtureName != null && device.name != config.fixtureName) {
+            throw FormatException('Wrong fixture: ${device.name}');
+          }
           evidence('picked', {'ble_id': device.deviceId, 'picks': ++picks});
           picking = null;
           pending.complete(device.deviceId);
@@ -226,20 +249,27 @@ class Bench {
       try {
         await UniversalBle.connect(device, timeout: const Duration(seconds: 25));
         final services = await UniversalBle.discoverServices(device, timeout: const Duration(seconds: 20));
-        final status = await UniversalBle.read(device, commissioning, commissioning, timeout: const Duration(seconds: 15));
-        if ((status.length != 12 && status.length != 21) ||
-            status[0] != 1 ||
-            status[1] != (config.side == 'left' ? 2 : 1) ||
-            status[2] != 0 ||
-            (status[3] & 1) != 0 ||
-            hex(status.sublist(4, 12)) != config.factory) {
-          throw FormatException('Wrong DUT identity ${hex(status)}');
+        if (config.fixtureName == null) {
+          final status = await UniversalBle.read(device, commissioning, commissioning, timeout: const Duration(seconds: 15));
+          if ((status.length != 12 && status.length != 21) ||
+              status[0] != 1 ||
+              status[1] != (config.side == 'left' ? 2 : 1) ||
+              status[2] != 0 ||
+              (status[3] & 1) != 0 ||
+              hex(status.sublist(4, 12)) != config.factory) {
+            throw FormatException('Wrong DUT identity ${hex(status)}');
+          }
         }
         link = WebLink(device, ++generation, config.writeSize, config.pipeline);
         smpClient = McuMgrClient(link!);
         await client.open();
         evidence('transport', {'write_size': config.writeSize, 'generation': generation, 'services': services.length});
-        evidence('identity', {'side': config.side, 'factory_id': config.factory, 'ble_id': device});
+        evidence('identity', {
+          'side': config.side,
+          if (config.fixtureName == null) 'factory_id': config.factory,
+          if (config.fixtureName != null) 'fixture_name': config.fixtureName,
+          'ble_id': device,
+        });
         return;
       } catch (error) {
         if (error is FormatException) rethrow;

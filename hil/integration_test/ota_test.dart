@@ -14,6 +14,12 @@ const characteristic = 'da2e7828-fbce-4e01-ae9e-261174997c48';
 const commissioning = '00000000-0000-0000-0000-00000000000b';
 const factory = String.fromEnvironment('DUT_FACTORY_ID');
 const side = String.fromEnvironment('DUT_SIDE');
+const fixtureNames = {
+  'nrf52832': 'MCUmgr nRF52832',
+  'nrf52840': 'MCUmgr nRF52840',
+  'nrf54l15': 'MCUmgr nRF54L15',
+};
+final fixtureName = fixtureNames[side];
 const manifestPath = String.fromEnvironment('CANDIDATE_MANIFEST');
 const selection = String.fromEnvironment('OTA_CASE', defaultValue: 'suite');
 const expectedBaseline = String.fromEnvironment('BASELINE_HASH');
@@ -128,6 +134,14 @@ class Bench {
     while (deadline.elapsed < const Duration(seconds: 100)) {
       final devices = <String>{if (id != null) id!};
       final seen = UniversalBle.scanStream.listen((device) {
+        if (fixtureName != null) {
+          if ((id == null || device.deviceId == id) &&
+              device.name == fixtureName &&
+              device.services.contains(smp)) {
+            devices.add(device.deviceId);
+          }
+          return;
+        }
         for (final record in device.manufacturerDataList) {
           final payload = record.payload;
           if (record.companyId == 0xffff &&
@@ -147,35 +161,41 @@ class Bench {
         await seen.cancel();
       }
       evidence('scan', {'matched': devices.length});
+      if (fixtureName != null && devices.length > 1) {
+        throw StateError('More than one DUT advertises as $fixtureName');
+      }
       for (final candidate in devices) {
         try {
           await UniversalBle.connect(
             candidate,
             timeout: const Duration(seconds: 6),
           );
-          await UniversalBle.discoverServices(candidate);
-          final status = await UniversalBle.read(
-            candidate,
-            commissioning,
-            commissioning,
-            timeout: const Duration(seconds: 5),
-          );
-          expect(status.length, anyOf(12, 21));
-          if (hex(status.sublist(4, 12)) != factory.toLowerCase()) {
-            await UniversalBle.disconnect(candidate);
-            continue;
+          if (fixtureName == null) {
+            await UniversalBle.discoverServices(candidate);
+            final status = await UniversalBle.read(
+              candidate,
+              commissioning,
+              commissioning,
+              timeout: const Duration(seconds: 5),
+            );
+            expect(status.length, anyOf(12, 21));
+            if (hex(status.sublist(4, 12)) != factory.toLowerCase()) {
+              await UniversalBle.disconnect(candidate);
+              continue;
+            }
+            expect(status[0], 1);
+            expect(status[1], side == 'left' ? 2 : 1);
+            expect(status[2], 0);
+            expect(status[3] & 1, 0);
           }
-          expect(status[0], 1);
-          expect(status[1], side == 'left' ? 2 : 1);
-          expect(status[2], 0);
-          expect(status[3] & 1, 0);
           transport = BleTransport(candidate, ++generation);
           smpClient = McuMgrClient(transport!);
           await client.open();
           id = candidate;
           evidence('identity', {
             'side': side,
-            'factory_id': factory,
+            if (fixtureName == null) 'factory_id': factory,
+            if (fixtureName != null) 'fixture_name': fixtureName,
             'ble_id': id,
           });
           return;
@@ -187,7 +207,7 @@ class Bench {
         }
       }
     }
-    throw StateError('DUT $factory unavailable: $lastFailure');
+    throw StateError('DUT ${fixtureName ?? factory} unavailable: $lastFailure');
   }
 
   Future<void> detach() async {
@@ -268,7 +288,10 @@ class Bench {
         },
       );
     } on McuMgrError catch (error) {
-      if (!interrupt || progress < .25 || progress >= 1 || error.kind != McuMgrErrorKind.uploadCancelled) {
+      if (!interrupt ||
+          progress < .25 ||
+          progress >= 1 ||
+          error.kind != McuMgrErrorKind.uploadCancelled) {
         rethrow;
       }
     }
@@ -284,7 +307,7 @@ class Bench {
   Future<void> select(String hash) async {
     final bytes = Uint8List.fromList(
       List.generate(
-        32,
+        hash.length ~/ 2,
         (i) => int.parse(hash.substring(i * 2, i * 2 + 2), radix: 16),
       ),
     );
@@ -324,7 +347,13 @@ class Bench {
         fields.getUint16(10, Endian.little) +
         fields.getUint32(12, Endian.little);
     bad[header] ^= 1;
-    final alteredHash = sha256.convert(bad.sublist(0, signedEnd)).toString();
+    final algorithm = switch (imageHash.length) {
+      64 => sha256,
+      96 => sha384,
+      128 => sha512,
+      _ => throw StateError('Unsupported MCUboot hash length'),
+    };
+    final alteredHash = algorithm.convert(bad.sublist(0, signedEnd)).toString();
     await upload(bad);
     final found =
         (await client.images())
@@ -343,11 +372,22 @@ class Bench {
   }
 
   Future<void> interrupted() async {
-    await upload(image, interrupt: true);
+    var stoppedAt = 0;
+    await upload(
+      image,
+      interrupt: true,
+      acknowledged: (offset) => stoppedAt = offset,
+    );
     await detach();
     await attach();
     await baseline();
-    await upload(image, resumed: true);
+    int? resumedAt;
+    await upload(
+      image,
+      resumed: true,
+      acknowledged: (offset) => resumedAt ??= offset,
+    );
+    if (fixtureName != null) expect(resumedAt, stoppedAt);
     await reboot();
     await baseline();
   }
@@ -357,7 +397,7 @@ class Bench {
     final start = link.writes;
     link.cap = 20;
     try {
-      final token = List.filled(6, 'nrf52840-smp-echo-').join();
+      final token = List.filled(6, 'fixture-smp-echo-').join();
       final response = await client.request(2, 0, 0, {'d': token});
       expect(response['r'], token);
       expect(link.writes - start, greaterThan(1));
@@ -379,14 +419,24 @@ class Bench {
       throwsA(
         isA<McuMgrError>()
             .having((error) => error.kind, 'kind', McuMgrErrorKind.writeFailed)
-            .having((error) => '${error.cause}', 'cause', contains('injected follower write failure')),
+            .having(
+              (error) => '${error.cause}',
+              'cause',
+              contains('injected follower write failure'),
+            ),
       ),
     );
     expect(transport!.connectedState, false);
     final writes = transport!.writes;
     await expectLater(
       client.reset(),
-      throwsA(isA<McuMgrError>().having((error) => error.kind, 'kind', McuMgrErrorKind.transportClosed)),
+      throwsA(
+        isA<McuMgrError>().having(
+          (error) => error.kind,
+          'kind',
+          McuMgrErrorKind.transportClosed,
+        ),
+      ),
     );
     expect(transport!.writes, writes);
     await detach();
@@ -410,7 +460,12 @@ class Bench {
         );
         return;
       } catch (error) {
-        if (transport!.connectedState && !(error is McuMgrError && (error.kind == McuMgrErrorKind.writeTimeout || error.kind == McuMgrErrorKind.responseTimeout))) rethrow;
+        if (transport!.connectedState &&
+            !(error is McuMgrError &&
+                (error.kind == McuMgrErrorKind.writeTimeout ||
+                    error.kind == McuMgrErrorKind.responseTimeout))) {
+          rethrow;
+        }
         if (acknowledged > lastRecoveryOffset) {
           lastRecoveryOffset = acknowledged;
           retriesWithoutProgress = 0;
@@ -458,8 +513,15 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('SMP DFU over real BLE', (tester) async {
     await tester.runAsync(() async {
-      expect(factory, matches(RegExp(r'^[0-9a-fA-F]{16}$')));
-      expect(side, anyOf('left', 'right'));
+      if (fixtureName == null) {
+        expect(factory, matches(RegExp(r'^[0-9a-fA-F]{16}$')));
+        expect(side, anyOf('left', 'right'));
+      } else {
+        expect(
+          expectedBaseline,
+          matches(RegExp(r'^(?:[0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{128})$')),
+        );
+      }
       final manifest = jsonDecode(File(manifestPath).readAsStringSync()) as Map;
       expect(manifest['build_passed'], true);
       expect(manifest['side'], side);

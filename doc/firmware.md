@@ -9,7 +9,8 @@ their names can differ in other versions.
 Either of these works with this package as it is:
 
 - [test_firmware](https://github.com/usmanmehmood55/mcumgr_dfu/tree/main/test_firmware)
-  in this repository, for the nRF52840 DK. The web demo uses it.
+  in this repository, for the nRF52 DK (nRF52832), nRF52840 DK, and nRF54L15 DK.
+  The example bundles signed images for all three.
 - Zephyr's `smp_svr` sample, with its Bluetooth configuration:
 
   ```sh

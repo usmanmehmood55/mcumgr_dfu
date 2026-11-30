@@ -40,6 +40,71 @@ class _Chooser extends UniversalBlePlatform {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('the three versions for each board load from the bundled assets', () async {
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    final hashes = <String>{};
+    for (final chip in DfuController.demoBoards.keys) {
+      for (final version in DfuController.demoFirmwareVersions) {
+        await controller.selectDemoFirmware(chip, version);
+        expect(controller.state.firmwareImage?.version, version);
+        expect(hashes.add(controller.state.firmwareImage!.hash.join(',')), isTrue);
+      }
+    }
+    expect(hashes, hasLength(9));
+  });
+
+  testWidgets('a recognized kit suggests the next version and labels matching hashes', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    final running = McubootImage.parse(File('assets/firmware/mcumgr-demo-nrf54l15-1.0.0.signed.bin').readAsBytesSync());
+    final staged = McubootImage.parse(File('assets/firmware/mcumgr-demo-nrf54l15-1.0.1.signed.bin').readAsBytesSync());
+    controller.state
+      ..linkUp = true
+      ..deviceId = 'fixture'
+      ..deviceName = 'MCUmgr nRF54L15'
+      ..images = [
+        SlotImage.fromMap({'active': true, 'confirmed': true, 'version': '1.0.0', 'hash': running.hash}),
+        SlotImage.fromMap({'slot': 1, 'version': '1.0.1', 'hash': staged.hash}),
+      ];
+    await tester.pumpWidget(MaterialApp(home: UpdateScreen(controller: controller, onLeave: () {})));
+    expect(find.text('Use demo 1.0.1'), findsOneWidget);
+    await tester.tap(find.text('Other demo versions'));
+    await tester.pumpAndSettle();
+    expect(find.text('nRF54L15 DK demo versions'), findsOneWidget);
+    expect(find.text('Running'), findsOneWidget);
+    expect(find.text('Already in slot 1'), findsOneWidget);
+    await tester.tap(find.text('1.0.1').last);
+    await tester.pumpAndSettle();
+    expect(controller.state.step, DfuStep.testBoot);
+  });
+
+  testWidgets('an unknown device offers a file or one board at a time', (tester) async {
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..linkUp = true
+      ..deviceId = 'custom';
+    await tester.pumpWidget(MaterialApp(home: UpdateScreen(controller: controller, onLeave: () {})));
+    expect(find.text('Browse for a signed .bin'), findsOneWidget);
+    await tester.tap(find.text('Choose a demo board'));
+    await tester.pumpAndSettle();
+    expect(find.text('nRF52 DK'), findsOneWidget);
+    expect(find.text('nRF52840 DK'), findsOneWidget);
+    expect(find.text('nRF54L15 DK'), findsOneWidget);
+    expect(find.text('1.0.2'), findsNothing);
+    await tester.tap(find.text('nRF52 DK'));
+    await tester.pumpAndSettle();
+    expect(find.text('nRF52 DK demo versions'), findsOneWidget);
+    for (final version in DfuController.demoFirmwareVersions) {
+      expect(find.text(version), findsOneWidget);
+    }
+  });
+
   test('confirmation requires the running hash to match the expected upload', () {
     final state = DfuState()
       ..linkUp = true
@@ -138,7 +203,7 @@ void main() {
   test('an image chosen while confirming replaces the uploaded one', () {
     final controller = DfuController();
     addTearDown(controller.dispose);
-    final image = File('assets/firmware/mcumgr-demo-1.0.1.signed.bin').readAsBytesSync();
+    final image = File('assets/firmware/mcumgr-demo-nrf52840-1.0.1.signed.bin').readAsBytesSync();
     controller.state
       ..linkUp = true
       ..uploadedHash = Uint8List.fromList([2])
@@ -160,7 +225,7 @@ void main() {
     addTearDown(tester.view.reset);
     final controller = DfuController();
     addTearDown(controller.dispose);
-    final image = File('assets/firmware/mcumgr-demo-1.0.1.signed.bin').readAsBytesSync();
+    final image = File('assets/firmware/mcumgr-demo-nrf52840-1.0.1.signed.bin').readAsBytesSync();
     controller.state
       ..linkUp = true
       ..images = [

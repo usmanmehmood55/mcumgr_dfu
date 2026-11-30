@@ -77,7 +77,7 @@ The library is unchanged from 0.1.0-dev.4.
 - Use `package:lints` instead of `flutter_lints`.
 - `upload()` accepts `requestTimeout` (default 15 s) and `firstRequestTimeout`
   (default 60 s). A request at offset 0 can wait for the device to erase the
-  secondary slot; a WellSole nRF52840 took about 10 s.
+  secondary slot; an nRF52840 took about 10 s.
 
 ## 0.1.0-dev.2
 

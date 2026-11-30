@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# != 9 ]]; then
-  echo "Usage: $0 WELLSOLE_ROOT PEER_UART DUT_SIDE DUT_ID PEER_ID CANDIDATE_JSON BASELINE_HASH DUT_UART REPORT_DIR" >&2
+  echo "Usage: $0 FIRMWARE_ROOT PEER_UART DUT_SIDE DUT_ID PEER_ID CANDIDATE_JSON BASELINE_HASH DUT_UART REPORT_DIR" >&2
   exit 2
 fi
 root=$(cd -- "$1" && pwd)

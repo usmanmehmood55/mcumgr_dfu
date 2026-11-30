@@ -14,10 +14,10 @@ flutter run -d chrome
 
 1. Scan and tap a device to connect. In Chrome, pick it in the browser's
    chooser, which lists only devices that advertise the SMP service.
-2. Choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2, for the
-   nRF52840 DK) or browse for a signed MCUboot `.bin`, then send it to slot 1. On
-   a Mac or in Chrome you can also drop the file on the window. If slot 1 already
-   holds that image, you can skip the upload.
+2. Choose a bundled MCUmgr demo image (1.0.0, 1.0.1, or 1.0.2 for the
+   nRF52 DK, nRF52840 DK or nRF54L15 DK) or browse for a signed MCUboot `.bin`,
+   then send it to slot 1. On a Mac or in Chrome you can also drop the file on
+   the window. If slot 1 already holds that image, you can skip the upload.
 3. Start the test boot. The app marks the new image for a test boot, resets the
    device and reconnects.
 4. If the device is running the image you uploaded, confirm it to keep it. The
@@ -37,11 +37,20 @@ upload the same image again, and the device resumes from where it stopped.
 
 ## Bundled demo firmware
 
-The three bundled images are for the
-[nRF52840 DK fixture](../test_firmware/README.md). If you rebuild the fixture,
-copy the three versioned `mcumgr-demo-*.signed.bin` outputs into
-`assets/firmware/` before rebuilding this app. The images' licenses are in
-[LICENSES.txt](assets/firmware/LICENSES.txt). Update it if the SDK changes.
+The [Zephyr fixtures](../test_firmware/README.md) provide three signed images
+per board. The chooser shows the matching images when it recognizes the board's
+advertised name. To refresh the bundle after building one board, copy its signed
+outputs and add the chip to each asset name:
+
+```sh
+chip=nrf52840   # or nrf52832, nrf54l15
+for version in 1.0.0 1.0.1 1.0.2; do
+  cp "/tmp/mcumgr-stock-dfu/mcumgr-demo-$version.signed.bin" \
+    "assets/firmware/mcumgr-demo-$chip-$version.signed.bin"
+done
+```
+
+The images' licenses are in [LICENSES.txt](assets/firmware/LICENSES.txt).
 
 ## The code
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 6 || $# -gt 7 ]]; then
-  echo "Usage: $0 SIDE FACTORY_ID CANDIDATE_JSON BASELINE_HASH DUT_UART REPORT_DIR [OTA_CASE]" >&2
+  echo "Usage: $0 SIDE_OR_FIXTURE FACTORY_ID_OR_DASH CANDIDATE_JSON BASELINE_HASH DUT_UART REPORT_DIR [OTA_CASE]" >&2
   exit 2
 fi
 side=$1

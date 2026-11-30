@@ -1,4 +1,4 @@
-"""Pass raw Dart SMP frames through the WellSole OTA peer's serial fixture."""
+"""Pass raw Dart SMP frames through the OTA peer's serial fixture."""
 import json
 import re
 import sys

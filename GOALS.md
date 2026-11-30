@@ -74,8 +74,8 @@ used to test this package so far.
 
 ### 1. One portable test suite
 
-- [ ] Move the cases from `hil/` onto `test_firmware`, so anyone with an nRF52840
-      DK can run them.
+- [x] Run the six existing macOS HIL cases against the public `test_firmware`
+      fixture.
 - [ ] Share one Dart suite across Android, iOS, macOS, Windows, Linux and Chrome.
 - [ ] Cover the ten points above.
 
@@ -104,10 +104,12 @@ used to test this package so far.
 
 ### 5. More hardware
 
-- [ ] Build `test_firmware` for other boards. `build.sh` only builds for the
-      nRF52840 DK.
-- [ ] nRF52 DK (nRF52832). Check that the reassembly buffer fits its 64 KB of RAM.
-- [ ] nRF54L DK.
+- [x] Build `test_firmware` for the nRF52 DK, nRF52840 DK and nRF54L15 DK.
+      The example bundles signed 1.0.0, 1.0.1 and 1.0.2 images for each.
+- [x] Verify the nRF52 DK (nRF52832) on hardware with the stock macOS suite.
+      The fixture with SMP reassembly uses 47,816 bytes of its 64 KiB RAM in
+      the nRF Connect SDK 3.4.2 build.
+- [x] Verify the nRF54L15 DK on hardware with the stock macOS suite.
 - [ ] The Android 10 tablet. Android 11 and older ask for location permission to scan,
       so it covers a path the OnePlus 6 can't.
 - [ ] More phones.

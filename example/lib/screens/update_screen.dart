@@ -367,7 +367,10 @@ class UpdateScreen extends StatelessWidget {
               NoticeCard(icon: Icons.error_outline, title: 'Can’t upload ${state.firmwareName}', message: problem),
               const SizedBox(height: Space.m),
             ],
-            _FileCard(state: state, onPick: state.busy ? null : (anchor) => _pickFirmware(anchor, controller)),
+            if (state.firmware == null)
+              _FirmwareChoices(controller: controller)
+            else
+              _FileCard(state: state, onPick: state.busy ? null : (anchor) => _pickFirmware(anchor, controller)),
             if (state.firmwareIsRunning) ...[
               const SizedBox(height: Space.m),
               const NoticeCard(
@@ -680,90 +683,159 @@ class _Version extends StatelessWidget {
   }
 }
 
-Future<String?> _chooserDialog(BuildContext context, DfuController controller) => showDialog<String>(
-  context: context,
-  builder: (context) => SimpleDialog(
-    title: const Text('Choose firmware'),
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: Space.s),
-        child: Text(
-          'Demos for the nRF52840 DK only',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      ),
-      for (final version in DfuController.demoFirmwareVersions)
-        ListTile(
-          minTileHeight: 48,
-          contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
-          onTap: () => Navigator.pop(context, version),
-          title: Text('MCUmgr demo $version'),
-          subtitle: version == controller.state.active?.version ? const Text('Running version') : null,
-        ),
-      const Divider(),
-      ListTile(
-        minTileHeight: 48,
-        contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
-        onTap: () => Navigator.pop(context, 'browse'),
-        title: const Text('Browse for a signed .bin file…'),
-      ),
-      Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, 0),
-          child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        ),
-      ),
-    ],
-  ),
-);
+const _browseFirmware = 'Browse for a signed .bin';
 
-/// The same choices as a menu, under what opened it.
-Future<String?> _chooserMenu(BuildContext anchor, DfuController controller) {
-  final box = anchor.findRenderObject()! as RenderBox;
-  final overlay = Navigator.of(anchor).overlay!.context.findRenderObject()! as RenderBox;
-  final at = box.localToGlobal(Offset(0, box.size.height + Space.xs), ancestor: overlay);
-  final theme = Theme.of(anchor);
-  const width = 360.0;
-  return showMenu<String>(
-    context: anchor,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, overlay.size.width - at.dx - width, 0),
-    constraints: const BoxConstraints.tightFor(width: width),
-    items: [
-      PopupMenuItem(
-        enabled: false,
-        child: Text(
-          'Demos for the nRF52840 DK only',
-          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
-      ),
-      for (final version in DfuController.demoFirmwareVersions)
-        PopupMenuItem(
-          value: version,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('MCUmgr demo $version'),
-            subtitle: version == controller.state.active?.version ? const Text('Running version') : null,
+class _FirmwareChoices extends StatelessWidget {
+  const _FirmwareChoices({required this.controller});
+
+  final DfuController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final chip = controller.connectedDemoBoard;
+    final suggestion = controller.suggestedDemoVersion;
+    final enabled = state.linkUp && !state.busy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (chip != null) ...[
+          Text(
+            [
+              DfuController.demoBoards[chip]!,
+              if (state.active case final active?) 'Running ${active.version}',
+            ].join(' · '),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
+          const SizedBox(height: Space.s),
+        ],
+        FilledButton.tonal(
+          onPressed: !enabled
+              ? null
+              : chip == null
+              ? controller.pickFirmware
+              : suggestion == null
+              ? () => _chooseDemoVersion(context, controller, chip)
+              : () => controller.selectDemoFirmware(chip, suggestion, continueIfStaged: true),
+          child: Text(chip == null ? _browseFirmware : suggestion == null ? 'Choose a demo version' : 'Use demo $suggestion'),
         ),
-      const PopupMenuDivider(),
-      const PopupMenuItem(value: 'browse', child: Text('Browse for a signed .bin file…')),
-    ],
-  );
-}
-
-Future<void> _pickFirmware(BuildContext context, DfuController controller) async {
-  final compact = WindowSize.of(MediaQuery.sizeOf(context).width) == WindowSize.compact;
-  final choice = await (compact || hasLargeText(context) ? _chooserDialog : _chooserMenu)(context, controller);
-  if (choice == null || !context.mounted || controller.state.busy) return;
-  if (choice == 'browse') {
-    await controller.pickFirmware();
-  } else {
-    await controller.selectDemoFirmware(choice);
+        Wrap(
+          spacing: Space.s,
+          children: [
+            if (chip != null && suggestion != null)
+              TextButton(
+                onPressed: enabled ? () => _chooseDemoVersion(context, controller, chip) : null,
+                child: const Text('Other demo versions'),
+              ),
+            TextButton(
+              onPressed: !enabled
+                  ? null
+                  : chip == null
+                  ? () => _chooseDemoBoard(context, controller)
+                  : controller.pickFirmware,
+              child: Text(chip == null ? 'Choose a demo board' : _browseFirmware),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
-/// The chosen image, or an invitation to choose one.
+Future<void> _chooseDemoBoard(BuildContext context, DfuController controller) async {
+  final device = controller.state.deviceId;
+  final chip = await showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Choose a demo board'),
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
+          child: Text('Match the model printed on your kit.'),
+        ),
+        for (final board in DfuController.demoBoards.entries)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+            onTap: () => Navigator.pop(context, board.key),
+            title: Text(board.value),
+            subtitle: board.key == 'nRF52832' ? const Text('nRF52832') : null,
+          ),
+      ],
+    ),
+  );
+  if (chip == null || !context.mounted || controller.state.deviceId != device || controller.state.busy) return;
+  await _chooseDemoVersion(context, controller, chip);
+}
+
+Future<void> _chooseDemoVersion(BuildContext context, DfuController controller, String chip) async {
+  final device = controller.state.deviceId;
+  final images = Future.wait([
+    for (final version in DfuController.demoFirmwareVersions) DfuController.demoImage(chip, version),
+  ]);
+  final version = await showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text('${DfuController.demoBoards[chip]} demo versions'),
+      children: [
+        FutureBuilder(
+          future: images,
+          builder: (context, snapshot) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (index, version) in DfuController.demoFirmwareVersions.indexed)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+                    title: Text(version),
+                    subtitle: switch (snapshot.data?[index].hash) {
+                      final hash? when listEquals(hash, controller.state.active?.hash) => const Text('Running'),
+                      final hash? when listEquals(hash, controller.state.candidate?.hash) => const Text('Already in slot 1'),
+                      _ => null,
+                    },
+                    onTap: () => Navigator.pop(context, version),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  );
+  if (version == null || !context.mounted || controller.state.deviceId != device || controller.state.busy) return;
+  await controller.selectDemoFirmware(chip, version, continueIfStaged: true);
+}
+
+Future<void> _pickFirmware(BuildContext context, DfuController controller) async {
+  final device = controller.state.deviceId;
+  final chip = controller.connectedDemoBoard;
+  final browse = await showDialog<bool>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Choose firmware'),
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+          onTap: () => Navigator.pop(context, true),
+          title: const Text(_browseFirmware),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+          onTap: () => Navigator.pop(context, false),
+          title: Text(chip == null ? 'Choose a demo board' : 'Choose a demo version'),
+        ),
+      ],
+    ),
+  );
+  if (browse == null || !context.mounted || controller.state.deviceId != device || controller.state.busy) return;
+  if (browse) {
+    await controller.pickFirmware();
+  } else if (chip == null) {
+    await _chooseDemoBoard(context, controller);
+  } else {
+    await _chooseDemoVersion(context, controller, chip);
+  }
+}
+
 class _FileCard extends StatelessWidget {
   const _FileCard({required this.state, required this.onPick});
 
@@ -776,25 +848,7 @@ class _FileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final firmware = state.firmware;
-    if (firmware == null) {
-      return Card.outlined(
-        // The theme's card shape has no border, so restate the outline here.
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          minTileHeight: 72,
-          onTap: onPick == null ? null : () => onPick!(context),
-          leading: Icon(Icons.file_open_outlined, color: scheme.primary),
-          title: const Text('Choose a signed image'),
-          subtitle: Text(canDropFiles ? 'nRF52840 DK demo, or drop your own .bin' : 'nRF52840 DK demo or your own .bin'),
-          trailing: const Icon(Icons.chevron_right),
-        ),
-      );
-    }
+    final firmware = state.firmware!;
     return Card.filled(
       color: scheme.primaryContainer,
       child: Padding(

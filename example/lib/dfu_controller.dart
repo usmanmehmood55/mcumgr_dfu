@@ -465,19 +465,55 @@ class DfuController extends ChangeNotifier {
   // Upload
 
   Future<void> pickFirmware() async {
+    final session = _session;
     final file = await FilePicker.pickFile(dialogTitle: 'Signed MCUboot image (.bin)');
-    if (file == null) return;
-    setFirmware(await file.readAsBytes(), file.name);
+    if (file == null || session != _session || state.busy) return;
+    final bytes = await file.readAsBytes();
+    if (session != _session || state.busy) return;
+    setFirmware(bytes, file.name);
   }
 
   static const demoFirmwareVersions = ['1.0.0', '1.0.1', '1.0.2'];
+  static const demoBoards = {
+    'nRF52832': 'nRF52 DK',
+    'nRF52840': 'nRF52840 DK',
+    'nRF54L15': 'nRF54L15 DK',
+  };
 
-  Future<void> selectDemoFirmware(String version) async {
-    final name = 'mcumgr-demo-$version.signed.bin';
+  String? get connectedDemoBoard {
+    for (final chip in demoBoards.keys) {
+      if (state.deviceName == 'MCUmgr $chip') return chip;
+    }
+    return null;
+  }
+
+  String? get suggestedDemoVersion {
+    final running = state.active?.version;
+    if (connectedDemoBoard == null || running == null) return null;
+    final index = demoFirmwareVersions.indexOf(
+      running.replaceFirstMapped(RegExp(r'^(\d+\.\d+\.\d+)[+.]0$'), (match) => match[1]!),
+    );
+    return index >= 0 && index + 1 < demoFirmwareVersions.length ? demoFirmwareVersions[index + 1] : null;
+  }
+
+  static String _demoAssetName(String chip, String version) => 'mcumgr-demo-${chip.toLowerCase()}-$version.signed.bin';
+
+  static Future<Uint8List> _loadDemoFirmware(String chip, String version) async {
+    final data = await rootBundle.load('assets/firmware/${_demoAssetName(chip, version)}');
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  }
+
+  static Future<McubootImage> demoImage(String chip, String version) async =>
+      McubootImage.parse(await _loadDemoFirmware(chip, version));
+
+  Future<void> selectDemoFirmware(String chip, String version, {bool continueIfStaged = false}) async {
     final session = _session;
-    final data = await rootBundle.load('assets/firmware/$name');
+    final image = await _loadDemoFirmware(chip, version);
     if (session != _session || state.busy) return;
-    setFirmware(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), name);
+    setFirmware(image, _demoAssetName(chip, version));
+    if (continueIfStaged && state.step == DfuStep.upload && state.firmwareIsUploaded && !state.firmwareIsRunning) {
+      skipUpload();
+    }
   }
 
   /// Keeps the file only if it is an image MCUboot can boot.

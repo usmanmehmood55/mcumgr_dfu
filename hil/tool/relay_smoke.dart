@@ -87,7 +87,7 @@ class Relay implements SmpTransport {
 Future<void> main(List<String> args) async {
   if (args.length != 8) {
     throw ArgumentError(
-      'Expected PYTHON WELLSOLE_ROOT PEER_UART DUT_SIDE DUT_ID PEER_ID CANDIDATE_MANIFEST BASELINE_HASH',
+      'Expected PYTHON FIRMWARE_ROOT PEER_UART DUT_SIDE DUT_ID PEER_ID CANDIDATE_MANIFEST BASELINE_HASH',
     );
   }
   final manifest = jsonDecode(File(args[6]).readAsStringSync()) as Map;
