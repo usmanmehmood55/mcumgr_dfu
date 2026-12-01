@@ -42,7 +42,8 @@ one.
 
 ## Evidence so far
 
-As of 2026-11-30, from the saved runs on nRF52840 DKs (`hil/results`, not in git):
+The earlier nRF52840 DK results are from 2026-11-30 (`hil/results`). Windows
+results were added on 2026-12-01.
 
 | Platform | Full update | Rollback | Corrupt image | Interrupted upload |
 | --- | --- | --- | --- | --- |
@@ -50,13 +51,20 @@ As of 2026-11-30, from the saved runs on nRF52840 DKs (`hil/results`, not in git
 | Android | Passed once (OnePlus 6, Android 13) | No | No | No |
 | Chrome on macOS | Passed once, after picking the device again | No | No | No |
 | iOS | Manual runs only | No | No | No |
-| Windows | No | No | No | No |
+| Chrome on Windows | Tested over Web Bluetooth. Case results unrecorded | Unrecorded | Unrecorded | Unrecorded |
+| Native Windows | Passed on nRF52 DK (nRF52832), including persistence after reset | Passed | Passed | Passed at 36,664 bytes (about 26%) |
 | Linux | No | No | No | No |
 
 - The four cases passed on both boards over a DK relay. That tests the client and
   the firmware, but no phone's or computer's own Bluetooth.
-- These runs are older than the last change to `lib/`, in 0.1.0-dev.4.
-- The harness needs private firmware and boards, so nobody else can repeat them.
+- The earlier nRF52840 DK results predate the change to `lib/` in 0.1.0-dev.4.
+  The relay uses provisioned hardware and private firmware.
+- Native Windows passed all six stock-fixture HIL cases on 2026-12-01, including
+  fragmented SMP echo and recovery from an injected fragment-write failure.
+  COM4 logs corroborated all six expected reboots and MCUboot's corrupt-image
+  rejection.
+- Chrome on Windows was reported as tested. The case breakdown and run logs
+  are unrecorded here.
 
 ## Bench hardware
 
@@ -67,8 +75,8 @@ As of 2026-11-30:
 - Phones and tablets: an iPhone, a OnePlus 6 (Android 13) and an Android 10
   tablet.
 
-Of these, only the nRF52840 DKs, the Mac, the iPhone and the OnePlus 6 have been
-used to test this package so far.
+Hardware tests have used the nRF52840 DKs, nRF52 DK, nRF54L15 DK, Mac,
+Windows laptop, iPhone and OnePlus 6.
 
 ## Plan
 
@@ -98,8 +106,8 @@ used to test this package so far.
 - [ ] macOS and Android
 - [ ] iOS
 - [ ] Chrome
-- [ ] Windows. The `universal_ble` HIL suite already has a Windows bench to build
-      on.
+- [x] Run the six stock-fixture HIL cases on native Windows.
+- [x] Test Chrome Web Bluetooth on Windows.
 - [ ] Linux, once there is a machine for it
 
 ### 5. More hardware

@@ -540,6 +540,14 @@ void main() {
       evidence('requesting_bluetooth_permission');
       await UniversalBle.requestPermissions();
       evidence('bluetooth_permission_ready');
+      if (Platform.isWindows) {
+        final startup = Stopwatch()..start();
+        while (await UniversalBle.getBluetoothAvailabilityState() ==
+                AvailabilityState.unknown &&
+            startup.elapsed < const Duration(seconds: 10)) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+      }
       try {
         await bench.attach();
         final baseline = await bench.active(confirmed: true);

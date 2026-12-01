@@ -1,7 +1,13 @@
 # MCUmgr DFU hardware tests
 
-The macOS Flutter runner tests the public `mcumgr_dfu` API through
+The Flutter runner tests the public `mcumgr_dfu` API through
 `universal_ble` against a physical DK. It is an opt-in bench tool.
+
+On Windows, generate the local runner from the `hil` directory with
+`flutter create --platforms=windows --empty .`. Run the same
+`integration_test/ota_test.dart` with `flutter test -d windows` and the
+Dart defines in `run_macos.sh`. Capture the application UART separately
+for reset evidence. The `example` directory uses the same generation command.
 
 ## Stock Zephyr fixtures
 
