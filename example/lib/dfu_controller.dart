@@ -731,7 +731,7 @@ class DfuController extends ChangeNotifier {
   /// What went wrong and, where the app knows, what to do about it.
   static String _describe(Object error) => switch (error) {
     McuMgrError(kind: McuMgrErrorKind.reassemblyRequired) =>
-      'The link carries too little per write for this device. If its firmware reassembles SMP requests, turn that on in Upload options.',
+      'The link carries too little per write for this device. If its firmware reassembles SMP requests, enable SMP reassembly before uploading.',
     McuMgrError(kind: McuMgrErrorKind.uploadHashMismatch) => 'The device received a damaged image. Upload it again.',
     McuMgrError() => '${error.message}.',
     SmpCommandError() => switch (error.v1Result) {

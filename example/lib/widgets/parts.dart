@@ -180,10 +180,11 @@ class _StepMarker extends StatelessWidget {
 
 /// The connected device and its image slots, as the device reports them.
 class DevicePanel extends StatelessWidget {
-  const DevicePanel({super.key, required this.state, required this.onRefresh, this.wide = false});
+  const DevicePanel({super.key, required this.state, required this.onRefresh, this.wide = false, this.board});
 
   final DfuState state;
   final VoidCallback? onRefresh;
+  final String? board;
 
   /// Whether there is room for whole hashes.
   final bool wide;
@@ -216,7 +217,17 @@ class DevicePanel extends StatelessWidget {
             if (state.writeSize > 0) Tag('${state.writeSize}-byte writes'),
           ],
         ),
-        const SizedBox(height: Space.xl),
+        if (wide && (board != null || state.active != null)) ...[
+          const SizedBox(height: Space.m),
+          Text(
+            [
+              if (board case final label?) label,
+              if (state.active case final image?) 'Running ${image.version}',
+            ].join(' · '),
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+        if (wide) const Divider(height: Space.xl) else const SizedBox(height: Space.xl),
         Row(
           children: [
             Expanded(child: Text(state.linkUp ? 'Image slots' : 'Image slots, last seen', style: theme.textTheme.titleMedium)),
@@ -261,7 +272,7 @@ class SlotCard extends StatelessWidget {
     final image = receiving == null ? this.image : null;
     final hash = image?.hash;
     return Card.filled(
-      color: scheme.surfaceContainerHigh,
+      color: image?.active == true ? scheme.secondaryContainer : scheme.surfaceContainerHigh,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.xs, Space.m),
         child: Column(
@@ -277,7 +288,7 @@ class SlotCard extends StatelessWidget {
                 runSpacing: Space.xs,
                 children: [
                   if (image.active) const Tag('active'),
-                  if (image.confirmed) Tag('confirmed', color: scheme.secondaryContainer, onColor: scheme.onSecondaryContainer),
+                  if (image.confirmed) Tag('confirmed', color: scheme.primaryContainer, onColor: scheme.onPrimaryContainer),
                   if (image.pending) Tag('pending', color: scheme.primaryContainer, onColor: scheme.onPrimaryContainer),
                   if (image.bootable) const Tag('bootable'),
                   if (image.permanent) const Tag('permanent'),

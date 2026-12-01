@@ -28,7 +28,7 @@ After every connection the app reads the image slots and opens the step the
 device is at. A device that is already in a test boot goes straight to Confirm,
 where you choose the image to compare it with.
 
-Turn on **SMP reassembly**, under **Upload options**, only if the firmware
+Before uploading, turn on **SMP reassembly** only if the firmware
 enables it (`CONFIG_MCUMGR_TRANSPORT_BT_REASSEMBLY`). Uploads then send larger
 requests split over several writes, which is faster.
 

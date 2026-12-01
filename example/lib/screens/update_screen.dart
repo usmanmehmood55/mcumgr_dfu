@@ -60,9 +60,14 @@ class UpdateScreen extends StatelessWidget {
     final view = _view(context);
     // Panel and steps as one group, so wide windows don't pull them apart.
     final group = sidePane && !short;
-    const groupWidth = 16.0 + 360 + 24 + 640 + 24;
+    const groupWidth = 360.0 + 1 + 24 + 640 + 24;
     final lead = group ? ((MediaQuery.sizeOf(context).height - 900) * 0.2).clamp(0.0, 120.0) : 0.0;
-    final panel = DevicePanel(state: state, wide: true, onRefresh: state.busy || !state.linkUp ? null : controller.refresh);
+    final panel = DevicePanel(
+      state: state,
+      wide: true,
+      board: DfuController.demoBoards[controller.connectedDemoBoard],
+      onRefresh: state.busy || !state.linkUp ? null : controller.refresh,
+    );
     final track = StepTrack(step: state.step, failed: state.rolledBack);
     final actions = _ActionBar(key: const ValueKey('actions'), view: view, stacked: size == WindowSize.compact, short: short);
 
@@ -143,20 +148,16 @@ class UpdateScreen extends StatelessWidget {
                             ),
                           )
                         else
-                          SizedBox(
-                            width: 360 + Space.l,
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.fromLTRB(Space.l, lead, 0, Space.l),
-                              child: Container(
-                                padding: const EdgeInsets.all(Space.xl),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(28),
-                                ),
+                          ...[
+                            SizedBox(
+                              width: 360,
+                              child: SingleChildScrollView(
+                                padding: EdgeInsets.fromLTRB(Space.l, Space.l + lead, Space.l, Space.l),
                                 child: panel,
                               ),
                             ),
-                          ),
+                            const VerticalDivider(width: 1),
+                          ],
                         Expanded(child: stepPane),
                       ],
                     ),
@@ -179,7 +180,7 @@ class UpdateScreen extends StatelessWidget {
       title: Text(state.deviceName ?? 'Firmware update'),
       actions: grouped
           ? [
-              TextButton.icon(onPressed: reset, icon: const Icon(Icons.restart_alt), label: const Text('Reset device')),
+              OutlinedButton.icon(onPressed: reset, icon: const Icon(Icons.restart_alt), label: const Text('Reset device')),
               const SizedBox(width: Space.s),
               TextButton.icon(onPressed: onLeave, icon: const Icon(Icons.bluetooth_disabled), label: const Text('Disconnect')),
               const SizedBox(width: Space.l),
@@ -367,10 +368,11 @@ class UpdateScreen extends StatelessWidget {
               NoticeCard(icon: Icons.error_outline, title: 'Can’t upload ${state.firmwareName}', message: problem),
               const SizedBox(height: Space.m),
             ],
-            if (state.firmware == null)
-              _FirmwareChoices(controller: controller)
-            else
+            _FirmwareChoices(controller: controller),
+            if (state.firmware != null) ...[
+              const SizedBox(height: Space.s),
               _FileCard(state: state, onPick: state.busy ? null : (anchor) => _pickFirmware(anchor, controller)),
+            ],
             if (state.firmwareIsRunning) ...[
               const SizedBox(height: Space.m),
               const NoticeCard(
@@ -600,59 +602,39 @@ class _HashCheck extends StatelessWidget {
   }
 }
 
-/// The SMP reassembly switch, folded away under its current value.
-class _UploadOptions extends StatefulWidget {
+/// The firmware-dependent setting shown before upload.
+class _UploadOptions extends StatelessWidget {
   const _UploadOptions({required this.controller});
 
   final DfuController controller;
 
   @override
-  State<_UploadOptions> createState() => _UploadOptionsState();
-}
-
-class _UploadOptionsState extends State<_UploadOptions> {
-  var _open = false;
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final state = widget.controller.state;
+    final state = controller.state;
     final secondary = TextStyle(color: theme.colorScheme.onSurfaceVariant);
-    return Card.filled(
-      color: theme.colorScheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        onExpansionChanged: (open) => setState(() => _open = open),
-        title: const Text('Upload options'),
-        // The switch says it while the tile is open.
-        subtitle: _open ? null : Text(state.reassembly ? 'SMP reassembly on' : 'SMP reassembly off', style: secondary),
-        children: [
-          SwitchListTile(
-            title: const Text('SMP reassembly'),
-            subtitle: Text('Faster uploads. The device’s firmware must support it.', style: secondary),
-            value: state.reassembly,
-            onChanged: state.busy ? null : widget.controller.setReassembly,
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Padding(
-              // With the button's own 12, its label lines up with the text above.
-              padding: const EdgeInsets.fromLTRB(Space.xs, Space.s, Space.l, Space.s),
-              child: TextButton(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Zephyr build option'),
-                    content: const SelectableText('CONFIG_MCUMGR_TRANSPORT_BT_REASSEMBLY=y'),
-                    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
-                  ),
-                ),
-                child: const Text('Show Zephyr build option'),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('SMP reassembly'),
+          subtitle: Text('Faster uploads with supported firmware.', style: secondary),
+          value: state.reassembly,
+          onChanged: state.busy ? null : controller.setReassembly,
+        ),
+        TextButton(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Zephyr build option'),
+              content: const SelectableText('CONFIG_MCUMGR_TRANSPORT_BT_REASSEMBLY=y'),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
             ),
           ),
-        ],
-      ),
+          child: const Text('Show Zephyr build option'),
+        ),
+      ],
     );
   }
 }
@@ -694,52 +676,94 @@ class _FirmwareChoices extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = controller.state;
     final chip = controller.connectedDemoBoard;
-    final suggestion = controller.suggestedDemoVersion;
     final enabled = state.linkUp && !state.busy;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (chip != null) ...[
-          Text(
-            [
-              DfuController.demoBoards[chip]!,
-              if (state.active case final active?) 'Running ${active.version}',
-            ].join(' · '),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: Space.s),
-        ],
-        FilledButton.tonal(
-          onPressed: !enabled
-              ? null
-              : chip == null
-              ? controller.pickFirmware
-              : suggestion == null
-              ? () => _chooseDemoVersion(context, controller, chip)
-              : () => controller.selectDemoFirmware(chip, suggestion, continueIfStaged: true),
-          child: Text(chip == null ? _browseFirmware : suggestion == null ? 'Choose a demo version' : 'Use demo $suggestion'),
+        Card.filled(
+          clipBehavior: Clip.antiAlias,
+          child: chip == null
+              ? ListTile(
+                  enabled: enabled,
+                  leading: const Icon(Icons.memory_outlined),
+                  title: const Text('Choose a demo board'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: enabled ? () => _chooseDemoBoard(context, controller) : null,
+                )
+              : _DemoVersions(
+                  key: ValueKey(chip),
+                  chip: chip,
+                  controller: controller,
+                  onSelected: enabled
+                      ? (version) => controller.selectDemoFirmware(chip, version, continueIfStaged: true)
+                      : null,
+                ),
         ),
-        Wrap(
-          spacing: Space.s,
-          children: [
-            if (chip != null && suggestion != null)
-              TextButton(
-                onPressed: enabled ? () => _chooseDemoVersion(context, controller, chip) : null,
-                child: const Text('Other demo versions'),
-              ),
-            TextButton(
-              onPressed: !enabled
-                  ? null
-                  : chip == null
-                  ? () => _chooseDemoBoard(context, controller)
-                  : controller.pickFirmware,
-              child: Text(chip == null ? 'Choose a demo board' : _browseFirmware),
-            ),
-          ],
+        const SizedBox(height: Space.s),
+        Card.outlined(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            enabled: enabled,
+            leading: const Icon(Icons.folder_open),
+            title: const Text(_browseFirmware),
+            onTap: enabled ? controller.pickFirmware : null,
+          ),
         ),
       ],
     );
   }
+}
+
+class _DemoVersions extends StatefulWidget {
+  const _DemoVersions({super.key, required this.chip, required this.controller, required this.onSelected});
+
+  final String chip;
+  final DfuController controller;
+  final ValueChanged<String>? onSelected;
+
+  @override
+  State<_DemoVersions> createState() => _DemoVersionsState();
+}
+
+class _DemoVersionsState extends State<_DemoVersions> {
+  late final _images = Future.wait([
+    for (final version in DfuController.demoFirmwareVersions) DfuController.demoImage(widget.chip, version),
+  ]);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _images,
+    builder: (context, snapshot) {
+      final state = widget.controller.state;
+      final colors = Theme.of(context).colorScheme;
+      final versions = DfuController.demoFirmwareVersions;
+      final hashes = snapshot.data?.map((image) => image.hash).toList();
+      final selected = hashes?.indexWhere((hash) => listEquals(hash, state.firmwareImage?.hash)) ?? -1;
+      return RadioGroup<String>(
+        groupValue: selected < 0 ? null : versions[selected],
+        onChanged: (version) {
+          if (version != null) widget.onSelected?.call(version);
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, version) in versions.indexed)
+              RadioListTile<String>(
+                value: version,
+                enabled: widget.onSelected != null,
+                title: Text(version),
+                tileColor: hashes != null && listEquals(hashes[index], state.active?.hash) ? colors.secondaryContainer : null,
+                subtitle: switch (hashes?[index]) {
+                  final hash? when listEquals(hash, state.active?.hash) => const Text('Running'),
+                  final hash? when listEquals(hash, state.candidate?.hash) => const Text('Already in slot 1'),
+                  _ when version == widget.controller.suggestedDemoVersion => const Text('Suggested demo image'),
+                  _ => null,
+                },
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 Future<void> _chooseDemoBoard(BuildContext context, DfuController controller) async {
@@ -769,35 +793,12 @@ Future<void> _chooseDemoBoard(BuildContext context, DfuController controller) as
 
 Future<void> _chooseDemoVersion(BuildContext context, DfuController controller, String chip) async {
   final device = controller.state.deviceId;
-  final images = Future.wait([
-    for (final version in DfuController.demoFirmwareVersions) DfuController.demoImage(chip, version),
-  ]);
   final version = await showDialog<String>(
     context: context,
     builder: (context) => SimpleDialog(
       title: Text('${DfuController.demoBoards[chip]} demo versions'),
       children: [
-        FutureBuilder(
-          future: images,
-          builder: (context, snapshot) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (index, version) in DfuController.demoFirmwareVersions.indexed)
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
-                    title: Text(version),
-                    subtitle: switch (snapshot.data?[index].hash) {
-                      final hash? when listEquals(hash, controller.state.active?.hash) => const Text('Running'),
-                      final hash? when listEquals(hash, controller.state.candidate?.hash) => const Text('Already in slot 1'),
-                      _ => null,
-                    },
-                    onTap: () => Navigator.pop(context, version),
-                  ),
-              ],
-            );
-          },
-        ),
+        _DemoVersions(chip: chip, controller: controller, onSelected: (version) => Navigator.pop(context, version)),
       ],
     ),
   );

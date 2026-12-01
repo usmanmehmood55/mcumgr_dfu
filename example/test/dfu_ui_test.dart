@@ -42,6 +42,25 @@ class _Chooser extends UniversalBlePlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('SMP reassembly can be enabled directly before uploading', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = DfuController();
+    addTearDown(controller.dispose);
+    controller.state
+      ..linkUp = true
+      ..deviceId = 'custom';
+    final app = MaterialApp(home: UpdateScreen(controller: controller, onLeave: () {}));
+    await tester.pumpWidget(app);
+
+    final option = find.widgetWithText(SwitchListTile, 'SMP reassembly');
+    expect(option.hitTestable(), findsOneWidget);
+    expect(controller.state.reassembly, isFalse);
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(controller.state.reassembly, isTrue);
+  });
+
   test('the three versions for each board load from the bundled assets', () async {
     final controller = DfuController();
     addTearDown(controller.dispose);
@@ -72,13 +91,15 @@ void main() {
         SlotImage.fromMap({'slot': 1, 'version': '1.0.1', 'hash': staged.hash}),
       ];
     await tester.pumpWidget(MaterialApp(home: UpdateScreen(controller: controller, onLeave: () {})));
-    expect(find.text('Use demo 1.0.1'), findsOneWidget);
-    await tester.tap(find.text('Other demo versions'));
     await tester.pumpAndSettle();
-    expect(find.text('nRF54L15 DK demo versions'), findsOneWidget);
-    expect(find.text('Running'), findsOneWidget);
-    expect(find.text('Already in slot 1'), findsOneWidget);
-    await tester.tap(find.text('1.0.1').last);
+    final radios = find.byType(RadioListTile<String>);
+    expect(radios, findsNWidgets(3));
+    expect(find.descendant(of: radios, matching: find.text('Running')), findsOneWidget);
+    expect(find.descendant(of: radios, matching: find.text('Already in slot 1')), findsOneWidget);
+    expect(find.descendant(of: radios, matching: find.text('Browse for a signed .bin')), findsNothing);
+    final stagedOption = find.widgetWithText(RadioListTile<String>, '1.0.1');
+    await tester.ensureVisible(stagedOption);
+    await tester.tap(stagedOption);
     await tester.pumpAndSettle();
     expect(controller.state.step, DfuStep.testBoot);
   });
