@@ -1,3 +1,13 @@
+## 0.1.0-dev.9
+
+- Bundle signed demo images for the nRF52832, nRF52840 and nRF54L15 DKs.
+- Example: show bundled firmware choices as radio options, keep SMP reassembly
+  visible before upload, and highlight the running image and active slot.
+- Run the stock-fixture hardware suite on native Windows and document Windows
+  testing.
+
+The library API and behavior are unchanged from 0.1.0-dev.8.
+
 ## 0.1.0-dev.8
 
 - Rewrite the README around a complete update in short blocks, and move the
